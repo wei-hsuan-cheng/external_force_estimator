@@ -10,10 +10,11 @@ Each estimator is a standalone controller: it claims joint states and no command
 | --- | --- | --- |
 | `external_force_estimator/MomentumObserverController` | Generalized momentum observer of a fixed-base arm, with reflected inertia and joint friction | External joint torque, and the end-effector wrench that explains it (damped weighted least squares) |
 | `external_force_estimator/MomentumDkfController` | Momentum disturbance Kalman filter: the same model, with the external joint torque as a random-walk state | The same, with the standard deviation of each |
+| `external_force_estimator/MomentumWrenchKfController` | Momentum wrench Kalman filter: the same model, with the end-effector wrench in world-aligned axes as a random-walk state | The wrench and the joint torque it explains, with the standard deviation of each |
 
 The package depends on Pinocchio and ros2_control only, and reads the robot URDF at runtime.
-The math is in [docs/momentum_observer.md](docs/momentum_observer.md) and [docs/momentum_dkf.md](docs/momentum_dkf.md).
-The [UR5 benchmark](benchmark/README.md) compares the two in MuJoCo: at the same bandwidth and under its assumed sensor noise, the DKF's estimate is about three times less noisy, at the cost of a second-order lag.
+The math is in [docs/momentum_observer.md](docs/momentum_observer.md), [docs/momentum_dkf.md](docs/momentum_dkf.md) and [docs/momentum_wrench_kf.md](docs/momentum_wrench_kf.md).
+The [UR5 benchmark](benchmark/README.md) compares them in MuJoCo: at the same bandwidth and under its assumed sensor noise, the DKF is 3.4 times less noisy than the observer and the wrench KF 2.3 times, at the cost of a second-order lag; while the arm moves under a wrench fixed in the world, the wrench KF settles 2 to 9 times closer.
 
 
 ## Build
@@ -62,6 +63,7 @@ momentum_observer:
 
 The parameter schema, with every default and unit, is [config/momentum_observer_parameter.yaml](config/momentum_observer_parameter.yaml).
 The DKF (`type: external_force_estimator/MomentumDkfController`) takes the same parameters without `observerGains`, plus its noise model ([config/momentum_dkf_parameter.yaml](config/momentum_dkf_parameter.yaml), tuning in [docs/momentum_dkf.md](docs/momentum_dkf.md#configuration)).
+The wrench KF (`type: external_force_estimator/MomentumWrenchKfController`) takes the DKF's model and momentum noise parameters, and the noise of the wrench instead of the projection parameters ([config/momentum_wrench_kf_parameter.yaml](config/momentum_wrench_kf_parameter.yaml), tuning in [docs/momentum_wrench_kf.md](docs/momentum_wrench_kf.md#configuration)).
 It is a build-time schema for `generate_parameter_library`, not a runtime configuration.
 Every joint in `jointNames` needs `position`, `velocity` and `effort` state interfaces; the order of `jointNames` is free, and every per-joint array follows it.
 URDF joints that are not listed are locked at zero.
@@ -89,7 +91,7 @@ Every update also writes these state interfaces, as `<controller name>/<interfac
 | `diagnostics.projection_error`, `diagnostics.relative_projection_error` | what the wrench leaves unexplained, absolute [N m] and relative |
 | `external_torque.<joint>` | external torque on each joint of `jointNames` [N m] |
 
-The DKF also exports the standard deviations under its noise model:
+The Kalman filters also export the standard deviations under their noise model:
 
 | Interface | Meaning |
 | --- | --- |
@@ -99,6 +101,7 @@ The DKF also exports the standard deviations under its noise model:
 
 The estimate is invalid when the Jacobian is singular or when more than `relativeProjectionErrorThreshold` of the external torque is not a wrench at the end effector, for example a contact on the forearm.
 The external joint torque stays meaningful in that case.
+The wrench KF has no projection: its external torque is the one its wrench explains, its projection errors are zero, and its estimate is invalid only near a singular configuration (`sigmaMinThreshold`).
 
 
 ## Replay and Benchmark

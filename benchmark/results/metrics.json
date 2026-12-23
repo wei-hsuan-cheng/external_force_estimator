@@ -3,215 +3,323 @@
   "hold_steps": {
    "clean": {
     "bench_momentum_observer": {
-     "force_rmse": 0.8451298323900329,
-     "torque_rmse": 0.059859213162377786,
+     "force_rmse": 0.8321109157125007,
+     "torque_rmse": 0.05727388368433548,
      "valid_fraction": 1.0,
      "steps": [
       {
        "event": "+20 N x",
-       "rise_ms": 19.000000000000128,
-       "delay_10_ms": 3.000000999999642,
-       "overshoot_pct": 1.061239035157202,
-       "steady_error": 0.07955639186971775
+       "rise_ms": 19.999999999999574,
+       "delay_10_ms": 2.0000010000001964,
+       "overshoot_pct": 1.0968427804809888,
+       "steady_error": 0.0685852983572157
       },
       {
        "event": "-15 N y",
        "rise_ms": 19.000000000000128,
-       "delay_10_ms": 2.0000010000001964,
-       "overshoot_pct": 1.6315293176648815,
-       "steady_error": 0.11628251007404418
+       "delay_10_ms": 3.000000999999642,
+       "overshoot_pct": 1.3895443873289004,
+       "steady_error": 0.11975738998978125
       },
       {
        "event": "-20 N z",
        "rise_ms": 19.000000000000128,
+       "delay_10_ms": 1.2000000000002018,
+       "overshoot_pct": 0.9512488593375279,
+       "steady_error": 0.16226259262867934
+      },
+      {
+       "event": "+2 N m z",
+       "rise_ms": 18.99999999999835,
        "delay_10_ms": 3.2000000000008697,
-       "overshoot_pct": 0.8653142119263268,
-       "steady_error": 0.15621805127014152
+       "overshoot_pct": 2.066096977096632,
+       "steady_error": 0.03657516104344315
+      }
+     ],
+     "rest": {
+      "force_bias": 0.03146557998184046,
+      "force_noise": 0.0015767029928863872,
+      "torque_noise": 0.0003659721618217265
+     }
+    },
+    "bench_momentum_dkf": {
+     "force_rmse": 1.1685242372076798,
+     "torque_rmse": 0.07593077077761343,
+     "valid_fraction": 1.0,
+     "steps": [
+      {
+       "event": "+20 N x",
+       "rise_ms": 20.999999999999908,
+       "delay_10_ms": 6.000000999999756,
+       "overshoot_pct": 5.30049878682175,
+       "steady_error": 0.06775875507749132
+      },
+      {
+       "event": "-15 N y",
+       "rise_ms": 22.00000000000024,
+       "delay_10_ms": 6.000000999999756,
+       "overshoot_pct": 5.974998304486379,
+       "steady_error": 0.1158057848967881
+      },
+      {
+       "event": "-20 N z",
+       "rise_ms": 21.000000000000796,
+       "delay_10_ms": 5.199999999999761,
+       "overshoot_pct": 5.718624127501659,
+       "steady_error": 0.19903682631098638
       },
       {
        "event": "+2 N m z",
        "rise_ms": 19.999999999999574,
-       "delay_10_ms": 3.2000000000008697,
-       "overshoot_pct": 3.0815765555621155,
-       "steady_error": 0.03811003793439718
+       "delay_10_ms": 7.199999999998653,
+       "overshoot_pct": 4.888020363419132,
+       "steady_error": 0.03600329459207353
       }
      ],
      "rest": {
-      "force_bias": 0.03174003364868551,
-      "force_noise": 0.0017524219855873423,
-      "torque_noise": 0.000412561227787794
+      "force_bias": 0.03146482934718326,
+      "force_noise": 0.0012455306671367817,
+      "torque_noise": 0.0002703449473236429
      }
     },
-    "bench_momentum_dkf": {
-     "force_rmse": 1.1773447866581552,
-     "torque_rmse": 0.07786867065051732,
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 1.0919577933879885,
+     "torque_rmse": 0.104739419591599,
      "valid_fraction": 1.0,
      "steps": [
       {
        "event": "+20 N x",
        "rise_ms": 21.000000000000796,
-       "delay_10_ms": 7.000000999999202,
-       "overshoot_pct": 5.39320866819486,
-       "steady_error": 0.07856176721976746
+       "delay_10_ms": 5.000000999999422,
+       "overshoot_pct": 4.134955326430045,
+       "steady_error": 0.08082952742820189
       },
       {
        "event": "-15 N y",
-       "rise_ms": 21.000000000000796,
-       "delay_10_ms": 6.000000999999756,
-       "overshoot_pct": 5.800857098177015,
-       "steady_error": 0.11377435001832115
+       "rise_ms": 19.999999999999574,
+       "delay_10_ms": 5.00000100000031,
+       "overshoot_pct": 3.3232352371864726,
+       "steady_error": 0.10914624984570451
       },
       {
        "event": "-20 N z",
        "rise_ms": 20.99999999999902,
-       "delay_10_ms": 7.200000000000429,
-       "overshoot_pct": 5.462678207727478,
-       "steady_error": 0.19175816913001023
+       "delay_10_ms": 4.2000000000003155,
+       "overshoot_pct": 2.903542943376647,
+       "steady_error": 0.053881952647582644
       },
       {
        "event": "+2 N m z",
-       "rise_ms": 21.000000000000796,
-       "delay_10_ms": 7.199999999998653,
-       "overshoot_pct": 4.5327935915873585,
-       "steady_error": 0.037455220705150054
+       "rise_ms": 19.999999999999574,
+       "delay_10_ms": 6.200000000000983,
+       "overshoot_pct": 3.1413183915544485,
+       "steady_error": 0.03773699780886374
       }
      ],
      "rest": {
-      "force_bias": 0.03173986066446377,
-      "force_noise": 0.0014492781244758095,
-      "torque_noise": 0.00032764959252378547
+      "force_bias": 0.03150080530360962,
+      "force_noise": 0.0012421166425300948,
+      "torque_noise": 0.0002599531934666558
      }
     }
    },
    "noisy": {
     "bench_momentum_observer": {
-     "force_rmse": 2.762613509196743,
-     "torque_rmse": 0.25041095414198367,
+     "force_rmse": 2.762414827467827,
+     "torque_rmse": 0.2502166243764855,
      "valid_fraction": 1.0,
      "steps": [
       {
        "event": "+20 N x",
-       "rise_ms": 19.999999999999574,
+       "rise_ms": 16.99999999999946,
        "delay_10_ms": 2.0000010000001964,
-       "overshoot_pct": 27.221102192377657,
-       "steady_error": 0.14863884555589843
+       "overshoot_pct": 34.540237407283804,
+       "steady_error": 0.06010060972858169
       },
       {
        "event": "-15 N y",
        "rise_ms": 16.000000000000014,
-       "delay_10_ms": 2.0000010000001964,
-       "overshoot_pct": 23.786058587489165,
-       "steady_error": 0.12450437657395386
+       "delay_10_ms": 3.000000999999642,
+       "overshoot_pct": 27.032315446957213,
+       "steady_error": 0.15367459322860275
       },
       {
        "event": "-20 N z",
-       "rise_ms": 19.999999999999574,
-       "delay_10_ms": 0.200000000000756,
-       "overshoot_pct": 17.03599912138656,
-       "steady_error": 0.1279129253452051
+       "rise_ms": 14.000000000001123,
+       "delay_10_ms": 3.1999999999990933,
+       "overshoot_pct": 14.408942764368726,
+       "steady_error": 0.15813662061547673
       },
       {
        "event": "+2 N m z",
-       "rise_ms": 22.000000000002018,
-       "delay_10_ms": 4.199999999998539,
-       "overshoot_pct": 12.213846009025886,
-       "steady_error": 0.05286456539248292
+       "rise_ms": 16.99999999999946,
+       "delay_10_ms": 3.2000000000008697,
+       "overshoot_pct": 12.165014772134208,
+       "steady_error": 0.033902255315406506
       }
      ],
      "rest": {
-      "force_bias": 0.041456197021941414,
-      "force_noise": 2.666318502792848,
-      "torque_noise": 0.25597972383171186
+      "force_bias": 0.03413555920199245,
+      "force_noise": 2.6456664926194327,
+      "torque_noise": 0.25577670850807854
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 1.425924225029948,
-     "torque_rmse": 0.12788696743136913,
+     "force_rmse": 1.4561919241409085,
+     "torque_rmse": 0.128308857357578,
      "valid_fraction": 1.0,
      "steps": [
       {
        "event": "+20 N x",
-       "rise_ms": 22.00000000000024,
-       "delay_10_ms": 6.000000999999756,
-       "overshoot_pct": 10.201903509624621,
-       "steady_error": 0.14483490838907648
+       "rise_ms": 19.999999999999574,
+       "delay_10_ms": 7.00000100000009,
+       "overshoot_pct": 9.21358906225731,
+       "steady_error": 0.064047420260443
       },
       {
        "event": "-15 N y",
        "rise_ms": 19.999999999999574,
-       "delay_10_ms": 6.000000999999756,
-       "overshoot_pct": 9.335086051726948,
-       "steady_error": 0.10732496005035135
+       "delay_10_ms": 8.000001000000424,
+       "overshoot_pct": 8.446554501795811,
+       "steady_error": 0.14597798113709382
       },
       {
        "event": "-20 N z",
-       "rise_ms": 22.00000000000024,
+       "rise_ms": 19.000000000000128,
        "delay_10_ms": 7.200000000000429,
-       "overshoot_pct": 7.930819306002546,
-       "steady_error": 0.14978958746662366
+       "overshoot_pct": 9.828270980114805,
+       "steady_error": 0.2195607195720366
       },
       {
        "event": "+2 N m z",
-       "rise_ms": 21.000000000000796,
+       "rise_ms": 18.000000000000682,
        "delay_10_ms": 8.199999999999875,
-       "overshoot_pct": 5.225026273583633,
-       "steady_error": 0.05345091614735557
+       "overshoot_pct": 5.659628075806422,
+       "steady_error": 0.0356211196230079
       }
      ],
      "rest": {
-      "force_bias": 0.041487821158804145,
-      "force_noise": 0.829146956311694,
-      "torque_noise": 0.10384118696698226
+      "force_bias": 0.03367144328314569,
+      "force_noise": 0.7818481381535977,
+      "torque_noise": 0.10254254212807827
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 1.5925735405487977,
+     "torque_rmse": 0.17843101128727798,
+     "valid_fraction": 1.0,
+     "steps": [
+      {
+       "event": "+20 N x",
+       "rise_ms": 21.000000000000796,
+       "delay_10_ms": 5.000000999999422,
+       "overshoot_pct": 10.30249609763949,
+       "steady_error": 0.088481969280812
+      },
+      {
+       "event": "-15 N y",
+       "rise_ms": 17.000000000001236,
+       "delay_10_ms": 7.000000999999202,
+       "overshoot_pct": 6.879748354066573,
+       "steady_error": 0.13562144234678258
+      },
+      {
+       "event": "-20 N z",
+       "rise_ms": 17.000000000001236,
+       "delay_10_ms": 6.199999999999207,
+       "overshoot_pct": 10.727888999221214,
+       "steady_error": 0.06964296644995799
+      },
+      {
+       "event": "+2 N m z",
+       "rise_ms": 19.999999999999574,
+       "delay_10_ms": 7.199999999998653,
+       "overshoot_pct": 10.206707782711511,
+       "steady_error": 0.034617688815168635
+      }
+     ],
+     "rest": {
+      "force_bias": 0.03334778590761117,
+      "force_noise": 1.1337705097064747,
+      "torque_noise": 0.13941267000969032
      }
     }
-   }
+   },
+   "step_joint_speed": [
+    0.0642988363921821,
+    0.0843372841786494,
+    0.362771444851149,
+    0.1511948742556715
+   ]
   },
   "hold_ramp": {
    "clean": {
     "bench_momentum_observer": {
-     "force_rmse": 0.15112571673788502,
-     "torque_rmse": 0.032043102035336696,
+     "force_rmse": 0.15323494891951117,
+     "torque_rmse": 0.03161285383097243,
      "valid_fraction": 1.0,
      "steps": [],
      "rest": {
-      "force_bias": 0.031136751645993638,
-      "force_noise": 0.004772911910311449,
-      "torque_noise": 0.0012063846856762912
+      "force_bias": 0.031088922689881764,
+      "force_noise": 0.004016513174761804,
+      "torque_noise": 0.001011733837609333
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 0.1141050480054519,
-     "torque_rmse": 0.025627423959393016,
+     "force_rmse": 0.11414285268474693,
+     "torque_rmse": 0.025221790848044958,
      "valid_fraction": 1.0,
      "steps": [],
      "rest": {
-      "force_bias": 0.031132035463113276,
-      "force_noise": 0.004701454575026364,
-      "torque_noise": 0.0011878330010883793
+      "force_bias": 0.031087738439897594,
+      "force_noise": 0.003910555818419306,
+      "torque_noise": 0.0009842399061037927
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 0.10767006982484441,
+     "torque_rmse": 0.025199422498679885,
+     "valid_fraction": 1.0,
+     "steps": [],
+     "rest": {
+      "force_bias": 0.031124603879812786,
+      "force_noise": 0.0038852650954343624,
+      "torque_noise": 0.0009811943030775287
      }
     }
    },
    "noisy": {
     "bench_momentum_observer": {
-     "force_rmse": 2.641744334522289,
-     "torque_rmse": 0.23310629162202764,
+     "force_rmse": 2.6248344422575425,
+     "torque_rmse": 0.23252566675057998,
      "valid_fraction": 1.0,
      "steps": [],
      "rest": {
-      "force_bias": 0.05173001812871468,
-      "force_noise": 2.6753995156944743,
-      "torque_noise": 0.257206500759391
+      "force_bias": 0.034884129988524554,
+      "force_noise": 2.6442122610746015,
+      "torque_noise": 0.25363723537882416
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 0.8660118682276532,
-     "torque_rmse": 0.10290889307287426,
+     "force_rmse": 0.8451403507925451,
+     "torque_rmse": 0.103668427604372,
      "valid_fraction": 1.0,
      "steps": [],
      "rest": {
-      "force_bias": 0.05125162921461247,
-      "force_noise": 0.8622963380104955,
-      "torque_noise": 0.10651998278707143
+      "force_bias": 0.03557624208385345,
+      "force_noise": 0.8694569604529876,
+      "torque_noise": 0.10669228691449252
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 1.1642356646094598,
+     "torque_rmse": 0.1469448933370198,
+     "valid_fraction": 1.0,
+     "steps": [],
+     "rest": {
+      "force_bias": 0.03562068012081672,
+      "force_noise": 1.2234486259771278,
+      "torque_noise": 0.15144068930285615
      }
     }
    }
@@ -219,133 +327,197 @@
   "hold_sines": {
    "clean": {
     "bench_momentum_observer": {
-     "force_rmse": 1.4271651344200214,
-     "torque_rmse": 0.017136271299409242,
+     "force_rmse": 1.4343419574509635,
+     "torque_rmse": 0.016280343942293083,
      "valid_fraction": 1.0,
      "sines": [
       {
        "frequency_hz": 0.5,
-       "amplitude_ratio": 0.9976879968526204,
-       "phase_deg": -1.832672287993205
+       "amplitude_ratio": 0.9972577846918984,
+       "phase_deg": -1.9157640260870323
       },
       {
        "frequency_hz": 2.0,
-       "amplitude_ratio": 0.993561353104846,
-       "phase_deg": -7.215740706597188
+       "amplitude_ratio": 0.9937047171988321,
+       "phase_deg": -7.190914581484748
       },
       {
        "frequency_hz": 5.0,
-       "amplitude_ratio": 0.9676954524840993,
-       "phase_deg": -17.970214765715724
+       "amplitude_ratio": 0.9676596075084519,
+       "phase_deg": -17.954257015871235
       },
       {
        "frequency_hz": 10.0,
-       "amplitude_ratio": 0.873276507774896,
-       "phase_deg": -34.69909612432383
+       "amplitude_ratio": 0.8724057168034032,
+       "phase_deg": -35.022355391336106
       }
      ],
      "rest": {
-      "force_bias": 0.031524855468120366,
-      "force_noise": 0.0015857417791629714,
-      "torque_noise": 0.0003716556711613228
+      "force_bias": 0.03110762550078679,
+      "force_noise": 0.0033899176800000737,
+      "torque_noise": 0.0008480921123669126
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 2.310102792374604,
-     "torque_rmse": 0.015176855440638164,
+     "force_rmse": 2.314468513456421,
+     "torque_rmse": 0.014188455517148256,
      "valid_fraction": 1.0,
      "sines": [
       {
        "frequency_hz": 0.5,
-       "amplitude_ratio": 0.9980795315724285,
-       "phase_deg": -2.6707216850698785
+       "amplitude_ratio": 0.9976498038273697,
+       "phase_deg": -2.753964487319422
       },
       {
        "frequency_hz": 2.0,
-       "amplitude_ratio": 0.9996872903835633,
-       "phase_deg": -10.646376491379783
+       "amplitude_ratio": 0.9998335739480367,
+       "phase_deg": -10.622479418873468
       },
       {
        "frequency_hz": 5.0,
-       "amplitude_ratio": 1.00033382677,
-       "phase_deg": -27.535980010001936
+       "amplitude_ratio": 1.000320595949652,
+       "phase_deg": -27.52262473002446
       },
       {
        "frequency_hz": 10.0,
-       "amplitude_ratio": 0.9317749216958222,
-       "phase_deg": -59.13819637464756
+       "amplitude_ratio": 0.9308948652035027,
+       "phase_deg": -59.43526956182565
       }
      ],
      "rest": {
-      "force_bias": 0.03151885731978524,
-      "force_noise": 0.0012750910511306387,
-      "torque_noise": 0.0002827790384826719
+      "force_bias": 0.031107363660397628,
+      "force_noise": 0.003276277035816806,
+      "torque_noise": 0.0008183929155891637
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 2.1540077896175545,
+     "torque_rmse": 0.07930611225241078,
+     "valid_fraction": 1.0,
+     "sines": [
+      {
+       "frequency_hz": 0.5,
+       "amplitude_ratio": 0.9987049464666853,
+       "phase_deg": -2.527542933904897
+      },
+      {
+       "frequency_hz": 2.0,
+       "amplitude_ratio": 1.0000314750672519,
+       "phase_deg": -9.695242603402619
+      },
+      {
+       "frequency_hz": 5.0,
+       "amplitude_ratio": 0.995884211948313,
+       "phase_deg": -25.100944235888278
+      },
+      {
+       "frequency_hz": 10.0,
+       "amplitude_ratio": 0.9145542874447429,
+       "phase_deg": -53.63786613077585
+      }
+     ],
+     "rest": {
+      "force_bias": 0.03114361051485128,
+      "force_noise": 0.003213063139400564,
+      "torque_noise": 0.0008086157257548363
      }
     }
    },
    "noisy": {
     "bench_momentum_observer": {
-     "force_rmse": 2.9796574428721168,
-     "torque_rmse": 0.252699064491893,
+     "force_rmse": 2.991127782411859,
+     "torque_rmse": 0.25174565734021376,
      "valid_fraction": 1.0,
      "sines": [
       {
        "frequency_hz": 0.5,
-       "amplitude_ratio": 0.9948098215149026,
-       "phase_deg": -1.7030963819298393
+       "amplitude_ratio": 0.995774335769814,
+       "phase_deg": -1.9453107202306228
       },
       {
        "frequency_hz": 2.0,
-       "amplitude_ratio": 0.9932164209548495,
-       "phase_deg": -6.763428564311681
+       "amplitude_ratio": 0.9930064159715013,
+       "phase_deg": -7.260572955370691
       },
       {
        "frequency_hz": 5.0,
-       "amplitude_ratio": 0.9689761953229071,
-       "phase_deg": -17.770514361102926
+       "amplitude_ratio": 0.9642868747724365,
+       "phase_deg": -17.862892217748737
       },
       {
        "frequency_hz": 10.0,
-       "amplitude_ratio": 0.8664638151990862,
-       "phase_deg": -34.67434092412287
+       "amplitude_ratio": 0.8815494788678163,
+       "phase_deg": -35.22971068150565
       }
      ],
      "rest": {
-      "force_bias": 0.032873236365767104,
-      "force_noise": 2.6326168900792997,
-      "torque_noise": 0.2543742572306527
+      "force_bias": 0.029133709286750128,
+      "force_noise": 2.6368968742592207,
+      "torque_noise": 0.2506284180872216
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 2.4527782089134242,
-     "torque_rmse": 0.10581268584472629,
+     "force_rmse": 2.4657035102731917,
+     "torque_rmse": 0.10437949120196661,
      "valid_fraction": 1.0,
      "sines": [
       {
        "frequency_hz": 0.5,
-       "amplitude_ratio": 0.9951344434155659,
-       "phase_deg": -2.4602704427495325
+       "amplitude_ratio": 0.9961087884196183,
+       "phase_deg": -2.730735335930518
       },
       {
        "frequency_hz": 2.0,
-       "amplitude_ratio": 0.9995108649680244,
-       "phase_deg": -10.245868877442774
+       "amplitude_ratio": 0.9991110294932787,
+       "phase_deg": -10.696394062584858
       },
       {
        "frequency_hz": 5.0,
-       "amplitude_ratio": 1.0021010087256181,
-       "phase_deg": -27.357867229996515
+       "amplitude_ratio": 0.997638558437381,
+       "phase_deg": -27.35972347203321
       },
       {
        "frequency_hz": 10.0,
-       "amplitude_ratio": 0.9245367670224264,
-       "phase_deg": -59.1093356157798
+       "amplitude_ratio": 0.939589479153321,
+       "phase_deg": -59.54672518155357
       }
      ],
      "rest": {
-      "force_bias": 0.0345348135121099,
-      "force_noise": 0.8469340205092368,
-      "torque_noise": 0.10768431796412074
+      "force_bias": 0.02982787139880598,
+      "force_noise": 0.8467233185727845,
+      "torque_noise": 0.10085588242889591
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 2.454446693079592,
+     "torque_rmse": 0.1639890071776073,
+     "valid_fraction": 1.0,
+     "sines": [
+      {
+       "frequency_hz": 0.5,
+       "amplitude_ratio": 0.997222807528362,
+       "phase_deg": -2.529449554446103
+      },
+      {
+       "frequency_hz": 2.0,
+       "amplitude_ratio": 0.9994180761654092,
+       "phase_deg": -9.769922981569607
+      },
+      {
+       "frequency_hz": 5.0,
+       "amplitude_ratio": 0.9934343597475722,
+       "phase_deg": -24.9598816139937
+      },
+      {
+       "frequency_hz": 10.0,
+       "amplitude_ratio": 0.9226464484141932,
+       "phase_deg": -53.769559055046315
+      }
+     ],
+     "rest": {
+      "force_bias": 0.029382029274774832,
+      "force_noise": 1.190981347668271,
+      "torque_noise": 0.14123828112060993
      }
     }
    }
@@ -353,133 +525,197 @@
   "hold_pulses": {
    "clean": {
     "bench_momentum_observer": {
-     "force_rmse": 1.9243274640011176,
-     "torque_rmse": 0.022013460378308883,
+     "force_rmse": 1.887441903790917,
+     "torque_rmse": 0.018826945771852812,
      "valid_fraction": 1.0,
      "pulses": [
       {
        "event": "50 ms",
        "detection_ms": 3.0000009999993082,
-       "peak_ratio": 1.0044218761151964
+       "peak_ratio": 1.0039889373373514
       },
       {
        "event": "50 ms",
-       "detection_ms": 2.0000009999998625,
-       "peak_ratio": 1.00553305330135
+       "detection_ms": 2.0000009999989743,
+       "peak_ratio": 1.0098650715461857
       },
       {
        "event": "30 ms",
-       "detection_ms": 6.000000999999422,
-       "peak_ratio": 0.9519454097705408
+       "detection_ms": 2.0000009999989743,
+       "peak_ratio": 0.98020532199822
       },
       {
        "event": "100 ms",
-       "detection_ms": 1.1999999999989797,
-       "peak_ratio": 1.0113737602372843
+       "detection_ms": 4.199999999999093,
+       "peak_ratio": 1.0115625133466035
       }
      ],
      "rest": {
-      "force_bias": 0.031259231199389226,
-      "force_noise": 0.0029352859207349186,
-      "torque_noise": 0.0007320840057006919
+      "force_bias": 0.03182418065568536,
+      "force_noise": 0.00145113974435861,
+      "torque_noise": 0.00032763819004180477
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 2.7181520484663557,
-     "torque_rmse": 0.02120178524109072,
+     "force_rmse": 2.70201876240418,
+     "torque_rmse": 0.01801949988334145,
      "valid_fraction": 1.0,
      "pulses": [
       {
        "event": "50 ms",
-       "detection_ms": 7.000001000000644,
-       "peak_ratio": 1.0553460323428907
+       "detection_ms": 7.000000999999756,
+       "peak_ratio": 1.0526519409269046
       },
       {
        "event": "50 ms",
-       "detection_ms": 6.000000999999422,
-       "peak_ratio": 1.0545995880023205
+       "detection_ms": 7.000000999999756,
+       "peak_ratio": 1.053188669603326
       },
       {
        "event": "30 ms",
-       "detection_ms": 11.000001000000204,
-       "peak_ratio": 0.9199047632912298
+       "detection_ms": 7.000000999999756,
+       "peak_ratio": 0.9935195206164805
       },
       {
        "event": "100 ms",
-       "detection_ms": 6.199999999999761,
-       "peak_ratio": 1.053744761283218
+       "detection_ms": 8.20000000000043,
+       "peak_ratio": 1.0536128552234245
       }
      ],
      "rest": {
-      "force_bias": 0.03125933622593875,
-      "force_noise": 0.002787955171223734,
-      "torque_noise": 0.0006935598821898463
+      "force_bias": 0.031822013056862435,
+      "force_noise": 0.0011125782512627256,
+      "torque_noise": 0.00022512151013310416
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 2.5673356459020598,
+     "torque_rmse": 0.09685584787757157,
+     "valid_fraction": 1.0,
+     "pulses": [
+      {
+       "event": "50 ms",
+       "detection_ms": 6.000000999999422,
+       "peak_ratio": 1.0406894296309999
+      },
+      {
+       "event": "50 ms",
+       "detection_ms": 5.000000999999088,
+       "peak_ratio": 1.0432855170566886
+      },
+      {
+       "event": "30 ms",
+       "detection_ms": 5.000000999999088,
+       "peak_ratio": 0.991486837742403
+      },
+      {
+       "event": "100 ms",
+       "detection_ms": 7.199999999999207,
+       "peak_ratio": 1.0435291135453437
+      }
+     ],
+     "rest": {
+      "force_bias": 0.03185867039823771,
+      "force_noise": 0.0011119642817728063,
+      "torque_noise": 0.00021591048931340965
      }
     }
    },
    "noisy": {
     "bench_momentum_observer": {
-     "force_rmse": 3.263262712674279,
-     "torque_rmse": 0.2493640928073782,
+     "force_rmse": 3.216477077895522,
+     "torque_rmse": 0.25131497548989323,
      "valid_fraction": 1.0,
      "pulses": [
       {
        "event": "50 ms",
-       "detection_ms": 3.0000009999993082,
-       "peak_ratio": 1.1268786678917093
+       "detection_ms": 2.0000009999989743,
+       "peak_ratio": 1.1483757141089843
       },
       {
        "event": "50 ms",
-       "detection_ms": 3.0000010000010846,
-       "peak_ratio": 1.1042291795765236
+       "detection_ms": 2.0000009999989743,
+       "peak_ratio": 1.1924052166783545
       },
       {
        "event": "30 ms",
-       "detection_ms": 5.000000999999976,
-       "peak_ratio": 0.9869199125035011
+       "detection_ms": 2.0000009999989743,
+       "peak_ratio": 1.078332102306533
       },
       {
        "event": "100 ms",
-       "detection_ms": 2.1999999999984254,
-       "peak_ratio": 1.1521897981623324
+       "detection_ms": -0.7999999999999119,
+       "peak_ratio": 1.1350586477507854
       }
      ],
      "rest": {
-      "force_bias": 0.05192768106261793,
-      "force_noise": 2.660061484997885,
-      "torque_noise": 0.2546702697201279
+      "force_bias": 0.03328903948275342,
+      "force_noise": 2.6313970673271028,
+      "torque_noise": 0.25460448593313
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 2.842187327671251,
-     "torque_rmse": 0.10498801678654021,
+     "force_rmse": 2.817754065660128,
+     "torque_rmse": 0.1047002201876639,
      "valid_fraction": 1.0,
      "pulses": [
       {
        "event": "50 ms",
-       "detection_ms": 7.000001000000644,
-       "peak_ratio": 1.1067596351349556
+       "detection_ms": 7.000000999999756,
+       "peak_ratio": 1.0581901583019513
       },
       {
        "event": "50 ms",
-       "detection_ms": 7.000001000000644,
-       "peak_ratio": 1.0653906345754252
+       "detection_ms": 7.000000999999756,
+       "peak_ratio": 1.1096473400157951
       },
       {
        "event": "30 ms",
-       "detection_ms": 11.000001000000204,
-       "peak_ratio": 0.9233955518015998
+       "detection_ms": 7.000000999999756,
+       "peak_ratio": 1.002704548906303
       },
       {
        "event": "100 ms",
-       "detection_ms": 6.199999999999761,
-       "peak_ratio": 1.0510265498668512
+       "detection_ms": 8.20000000000043,
+       "peak_ratio": 1.0409362648108107
       }
      ],
      "rest": {
-      "force_bias": 0.05107312149558329,
-      "force_noise": 0.841515390007372,
-      "torque_noise": 0.10603382485186298
+      "force_bias": 0.03625258217257213,
+      "force_noise": 0.817554599095477,
+      "torque_noise": 0.10577961301841013
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 2.8059303987442408,
+     "torque_rmse": 0.17317758681922596,
+     "valid_fraction": 1.0,
+     "pulses": [
+      {
+       "event": "50 ms",
+       "detection_ms": 6.000000999999422,
+       "peak_ratio": 1.0654365022514323
+      },
+      {
+       "event": "50 ms",
+       "detection_ms": 5.000000999999088,
+       "peak_ratio": 1.1314144465957172
+      },
+      {
+       "event": "30 ms",
+       "detection_ms": 5.000000999999088,
+       "peak_ratio": 0.9970839268234993
+      },
+      {
+       "event": "100 ms",
+       "detection_ms": 8.20000000000043,
+       "peak_ratio": 1.056783772991495
+      }
+     ],
+     "rest": {
+      "force_bias": 0.036409058797177055,
+      "force_noise": 1.1514349478436725,
+      "torque_noise": 0.1461871986471721
      }
     }
    }
@@ -487,49 +723,71 @@
   "slow_free": {
    "clean": {
     "bench_momentum_observer": {
-     "force_rmse": 0.04777954705469125,
-     "torque_rmse": 0.01124807021351467,
+     "force_rmse": 0.04794197958848187,
+     "torque_rmse": 0.011244105520284582,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 0.038827597058151496,
-      "force_p95": 0.0980769684670799,
-      "force_max": 0.2083006434980915,
-      "torque_rms": 0.011094577612175869
+      "force_rms": 0.038879886090874186,
+      "force_p95": 0.09888866584629617,
+      "force_max": 0.20842272425393735,
+      "torque_rms": 0.011158824593936014
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 0.04826552840889463,
-     "torque_rmse": 0.01144108477113519,
+     "force_rmse": 0.04843228093186467,
+     "torque_rmse": 0.011446516012089576,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 0.03972052495596969,
-      "force_p95": 0.09990912052048094,
-      "force_max": 0.2270901203217587,
-      "torque_rms": 0.011391252068579872
+      "force_rms": 0.03978109218184253,
+      "force_p95": 0.10033680734428806,
+      "force_max": 0.22606514339465258,
+      "torque_rms": 0.011461774718892443
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 0.04799575540758983,
+     "torque_rmse": 0.011456008538166165,
+     "valid_fraction": 1.0,
+     "free": {
+      "force_rms": 0.039262520381633366,
+      "force_p95": 0.0986796877642086,
+      "force_max": 0.21994490897468152,
+      "torque_rms": 0.011441495002512186
      }
     }
    },
    "noisy": {
     "bench_momentum_observer": {
-     "force_rmse": 2.636236003522953,
-     "torque_rmse": 0.25153744775591813,
+     "force_rmse": 2.6392475437250127,
+     "torque_rmse": 0.25043933927041995,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 2.637931462764159,
-      "force_p95": 4.699183781113887,
-      "force_max": 8.541288355122049,
-      "torque_rms": 0.25254600646103065
+      "force_rms": 2.6239577561020035,
+      "force_p95": 4.698518274713745,
+      "force_max": 8.437813137848792,
+      "torque_rms": 0.24969140850192184
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 0.852968262803068,
-     "torque_rmse": 0.10689150960555427,
+     "force_rmse": 0.8450265726093257,
+     "torque_rmse": 0.1056395096344399,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 0.8609462779500516,
-      "force_p95": 1.5137664203236485,
-      "force_max": 2.5627328600484254,
-      "torque_rms": 0.108685821512643
+      "force_rms": 0.8476753337614753,
+      "force_p95": 1.5067068711830653,
+      "force_max": 2.6997407005921175,
+      "torque_rms": 0.1066418701584112
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 1.1704812475947062,
+     "torque_rmse": 0.14609051630268718,
+     "valid_fraction": 1.0,
+     "free": {
+      "force_rms": 1.16475443090989,
+      "force_p95": 2.1263175102949683,
+      "force_max": 4.208425248782863,
+      "torque_rms": 0.14541529782762871
      }
     }
    }
@@ -537,49 +795,71 @@
   "fast_free": {
    "clean": {
     "bench_momentum_observer": {
-     "force_rmse": 0.08728183177580114,
-     "torque_rmse": 0.02014882167484376,
+     "force_rmse": 0.08737080012368653,
+     "torque_rmse": 0.020156700500318057,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 0.08809525881669106,
-      "force_p95": 0.17836188592866953,
-      "force_max": 0.34696830840733256,
-      "torque_rms": 0.02092820212408496
+      "force_rms": 0.08803385138544445,
+      "force_p95": 0.17733717604627564,
+      "force_max": 0.3508458200057413,
+      "torque_rms": 0.02093734032798455
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 0.08613120220146261,
-     "torque_rmse": 0.01959488409330586,
+     "force_rmse": 0.08625979498336907,
+     "torque_rmse": 0.01961443876074477,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 0.08680210677546786,
-      "force_p95": 0.16999623735556657,
-      "force_max": 0.28728277917621864,
-      "torque_rms": 0.02029767669203677
+      "force_rms": 0.08675704314914563,
+      "force_p95": 0.16802801435957762,
+      "force_max": 0.28686322782006046,
+      "torque_rms": 0.020314490036733284
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 0.08565949274994504,
+     "torque_rmse": 0.019380367088886033,
+     "valid_fraction": 1.0,
+     "free": {
+      "force_rms": 0.0859811456880894,
+      "force_p95": 0.1672660906076722,
+      "force_max": 0.31089766231459176,
+      "torque_rms": 0.02001969159186179
      }
     }
    },
    "noisy": {
     "bench_momentum_observer": {
-     "force_rmse": 2.652814447968755,
-     "torque_rmse": 0.25353110008847984,
+     "force_rmse": 2.6539043113070973,
+     "torque_rmse": 0.257152855474805,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 2.656925626853867,
-      "force_p95": 4.680454260934571,
-      "force_max": 8.495343152467125,
-      "torque_rms": 0.2528709880826721
+      "force_rms": 2.6655768827935464,
+      "force_p95": 4.739117783518776,
+      "force_max": 8.613806068816386,
+      "torque_rms": 0.258440291990878
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 0.8510097781038902,
-     "torque_rmse": 0.10504972325065778,
+     "force_rmse": 0.8563410784380743,
+     "torque_rmse": 0.10877123877523494,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 0.8487877237283733,
-      "force_p95": 1.487780831562468,
-      "force_max": 3.2700557245018675,
-      "torque_rms": 0.10514801674041298
+      "force_rms": 0.8625273412683571,
+      "force_p95": 1.4889376378286987,
+      "force_max": 2.9768959466651363,
+      "torque_rms": 0.10948234954925518
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 1.1718446341322266,
+     "torque_rmse": 0.14834848273405948,
+     "valid_fraction": 1.0,
+     "free": {
+      "force_rms": 1.1733317560783498,
+      "force_p95": 2.1314303189329697,
+      "force_max": 4.065444244449763,
+      "torque_rms": 0.14887620263750917
      }
     }
    }
@@ -587,49 +867,71 @@
   "reversal_free": {
    "clean": {
     "bench_momentum_observer": {
-     "force_rmse": 0.0449974651190297,
-     "torque_rmse": 0.0142961584561751,
+     "force_rmse": 0.04514488375569872,
+     "torque_rmse": 0.0143595934032222,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 0.0419801201963732,
-      "force_p95": 0.10239333110985421,
-      "force_max": 0.16476789643092613,
-      "torque_rms": 0.013597941694092895
+      "force_rms": 0.04209318321791658,
+      "force_p95": 0.10282947096013734,
+      "force_max": 0.16490769601801059,
+      "torque_rms": 0.01369393537881987
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 0.044901061187120596,
-     "torque_rmse": 0.014457473448539537,
+     "force_rmse": 0.04506193395486234,
+     "torque_rmse": 0.014531234814550546,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 0.04176245751910372,
-      "force_p95": 0.10045737393750602,
-      "force_max": 0.16301866900159628,
-      "torque_rms": 0.013714496047966526
+      "force_rms": 0.04189594576439058,
+      "force_p95": 0.10054646627252954,
+      "force_max": 0.1631247165277307,
+      "torque_rms": 0.013823641159065092
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 0.04419459533860846,
+     "torque_rmse": 0.014230228840905806,
+     "valid_fraction": 1.0,
+     "free": {
+      "force_rms": 0.04064583262463312,
+      "force_p95": 0.0963152211648524,
+      "force_max": 0.15308913468211444,
+      "torque_rms": 0.0135166923066982
      }
     }
    },
    "noisy": {
     "bench_momentum_observer": {
-     "force_rmse": 2.612233540286791,
-     "torque_rmse": 0.25191793997249334,
+     "force_rmse": 2.595883902779063,
+     "torque_rmse": 0.2497697629666083,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 2.6051672820500817,
-      "force_p95": 4.680478297006626,
-      "force_max": 8.630615094315672,
-      "torque_rms": 0.2510920491408974
+      "force_rms": 2.5844559077421168,
+      "force_p95": 4.603758987384105,
+      "force_max": 8.106652560025536,
+      "torque_rms": 0.2478813097819531
      }
     },
     "bench_momentum_dkf": {
-     "force_rmse": 0.8537251068697611,
-     "torque_rmse": 0.10723020392587074,
+     "force_rmse": 0.8448263314160502,
+     "torque_rmse": 0.10704687070462002,
      "valid_fraction": 1.0,
      "free": {
-      "force_rms": 0.8613075438436041,
-      "force_p95": 1.5321322952606702,
-      "force_max": 2.796183907586793,
-      "torque_rms": 0.10812272186434092
+      "force_rms": 0.8449642027692272,
+      "force_p95": 1.49524881527231,
+      "force_max": 2.8708708031910573,
+      "torque_rms": 0.10610874109614886
+     }
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 1.1714702621549047,
+     "torque_rmse": 0.14705127044831393,
+     "valid_fraction": 1.0,
+     "free": {
+      "force_rms": 1.1675564473373536,
+      "force_p95": 2.116030455138902,
+      "force_max": 3.9398476370313786,
+      "torque_rms": 0.14564029161923983
      }
     }
    }
@@ -637,258 +939,388 @@
   "slow_steps": {
    "clean": {
     "bench_momentum_observer": {
-     "force_rmse": 0.8263399340465338,
-     "torque_rmse": 0.05887549918204139,
+     "force_rmse": 0.8194048464281637,
+     "torque_rmse": 0.058160162271485835,
      "valid_fraction": 1.0,
      "steps": [
       {
        "event": "+20 N x",
        "rise_ms": 19.000000000000128,
        "delay_10_ms": 3.000000999999642,
-       "overshoot_pct": 1.2274072514433687,
-       "steady_error": 0.046450837161621246
+       "overshoot_pct": 0.8899235344789869,
+       "steady_error": 0.04943547421174459
       },
       {
        "event": "-15 N y",
        "rise_ms": 19.000000000000128,
        "delay_10_ms": 2.0000010000001964,
-       "overshoot_pct": 0.7628321553877937,
-       "steady_error": 0.04259063592322798
+       "overshoot_pct": 0.8195884768390505,
+       "steady_error": 0.04159816027761407
       },
       {
        "event": "-20 N z",
-       "rise_ms": 19.999999999999574,
-       "delay_10_ms": 1.2000000000002018,
-       "overshoot_pct": 1.4310123374438266,
-       "steady_error": 0.08780595878219842
+       "rise_ms": 19.000000000000128,
+       "delay_10_ms": 2.1999999999996476,
+       "overshoot_pct": 1.4737892934916008,
+       "steady_error": 0.08702091349843799
       },
       {
        "event": "+2 N m z",
-       "rise_ms": 21.000000000000796,
-       "delay_10_ms": 1.2000000000002018,
-       "overshoot_pct": 2.382754608709825,
-       "steady_error": 0.03578044125506034
+       "rise_ms": 18.99999999999835,
+       "delay_10_ms": 3.2000000000008697,
+       "overshoot_pct": 3.5027648609008866,
+       "steady_error": 0.034594279996624504
       }
      ]
     },
     "bench_momentum_dkf": {
-     "force_rmse": 1.164655334700661,
-     "torque_rmse": 0.07619249649985518,
+     "force_rmse": 1.1600580863350396,
+     "torque_rmse": 0.07566302238945516,
      "valid_fraction": 1.0,
      "steps": [
       {
        "event": "+20 N x",
-       "rise_ms": 21.000000000000796,
-       "delay_10_ms": 7.000000999999202,
-       "overshoot_pct": 5.53477332594039,
-       "steady_error": 0.0613006589572686
+       "rise_ms": 20.999999999999908,
+       "delay_10_ms": 7.00000100000009,
+       "overshoot_pct": 5.458940998602424,
+       "steady_error": 0.06974105985187282
       },
       {
        "event": "-15 N y",
-       "rise_ms": 20.99999999999902,
+       "rise_ms": 21.000000000000796,
+       "delay_10_ms": 6.000000999999756,
+       "overshoot_pct": 5.236697915528987,
+       "steady_error": 0.054681714314153605
+      },
+      {
+       "event": "-20 N z",
+       "rise_ms": 21.000000000000796,
+       "delay_10_ms": 6.199999999999207,
+       "overshoot_pct": 5.2840272769543395,
+       "steady_error": 0.10248414621826839
+      },
+      {
+       "event": "+2 N m z",
+       "rise_ms": 21.000000000000796,
+       "delay_10_ms": 7.199999999998653,
+       "overshoot_pct": 4.4263806788364946,
+       "steady_error": 0.03727182394263778
+      }
+     ]
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 1.0581439033406312,
+     "torque_rmse": 0.10423808841719062,
+     "valid_fraction": 1.0,
+     "steps": [
+      {
+       "event": "+20 N x",
+       "rise_ms": 20.999999999999908,
+       "delay_10_ms": 6.000000999999756,
+       "overshoot_pct": 4.546592697094409,
+       "steady_error": 0.00849211031498623
+      },
+      {
+       "event": "-15 N y",
+       "rise_ms": 19.999999999999574,
        "delay_10_ms": 5.00000100000031,
-       "overshoot_pct": 5.3196618175696875,
-       "steady_error": 0.05564067756025972
+       "overshoot_pct": 3.0707832613478647,
+       "steady_error": 0.013909287151484078
+      },
+      {
+       "event": "-20 N z",
+       "rise_ms": 17.999999999998906,
+       "delay_10_ms": 4.2000000000003155,
+       "overshoot_pct": 2.3545051149481466,
+       "steady_error": 0.03866421476355691
+      },
+      {
+       "event": "+2 N m z",
+       "rise_ms": 20.999999999997243,
+       "delay_10_ms": 6.200000000000983,
+       "overshoot_pct": 1.6869285611521345,
+       "steady_error": 0.030795818389962256
+      }
+     ]
+    }
+   },
+   "noisy": {
+    "bench_momentum_observer": {
+     "force_rmse": 2.750670925455262,
+     "torque_rmse": 0.25159409894037105,
+     "valid_fraction": 1.0,
+     "steps": [
+      {
+       "event": "+20 N x",
+       "rise_ms": 17.999999999999794,
+       "delay_10_ms": 2.0000010000001964,
+       "overshoot_pct": 26.781704674017103,
+       "steady_error": 0.11071416216078458
+      },
+      {
+       "event": "-15 N y",
+       "rise_ms": 17.999999999998906,
+       "delay_10_ms": 2.0000010000001964,
+       "overshoot_pct": 28.400713638795196,
+       "steady_error": 0.07721613535285009
+      },
+      {
+       "event": "-20 N z",
+       "rise_ms": 19.000000000000128,
+       "delay_10_ms": 0.19999999999897963,
+       "overshoot_pct": 28.903934686852352,
+       "steady_error": 0.07100834925071144
+      },
+      {
+       "event": "+2 N m z",
+       "rise_ms": 18.000000000000682,
+       "delay_10_ms": 2.1999999999996476,
+       "overshoot_pct": 15.390663219610534,
+       "steady_error": 0.04016249294854642
+      }
+     ]
+    },
+    "bench_momentum_dkf": {
+     "force_rmse": 1.4208587147013234,
+     "torque_rmse": 0.1293902395250858,
+     "valid_fraction": 1.0,
+     "steps": [
+      {
+       "event": "+20 N x",
+       "rise_ms": 22.999999999999687,
+       "delay_10_ms": 6.000000999999756,
+       "overshoot_pct": 8.721912400560306,
+       "steady_error": 0.08773124667095833
+      },
+      {
+       "event": "-15 N y",
+       "rise_ms": 19.999999999999574,
+       "delay_10_ms": 5.00000100000031,
+       "overshoot_pct": 9.422757741772658,
+       "steady_error": 0.0867736337114278
       },
       {
        "event": "-20 N z",
        "rise_ms": 21.000000000000796,
        "delay_10_ms": 5.199999999999761,
-       "overshoot_pct": 5.5497783353889885,
-       "steady_error": 0.10324038594888922
+       "overshoot_pct": 7.774163097082898,
+       "steady_error": 0.08082817166584001
       },
       {
        "event": "+2 N m z",
-       "rise_ms": 20.999999999997243,
-       "delay_10_ms": 5.200000000001538,
-       "overshoot_pct": 4.299440087475004,
-       "steady_error": 0.03823100883552444
+       "rise_ms": 22.999999999999687,
+       "delay_10_ms": 7.199999999998653,
+       "overshoot_pct": 7.265740253813502,
+       "steady_error": 0.04276838283240368
+      }
+     ]
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 1.5625543304661251,
+     "torque_rmse": 0.17684821010977636,
+     "valid_fraction": 1.0,
+     "steps": [
+      {
+       "event": "+20 N x",
+       "rise_ms": 22.999999999999687,
+       "delay_10_ms": 6.000000999999756,
+       "overshoot_pct": 11.201045003257182,
+       "steady_error": 0.13452114243295293
+      },
+      {
+       "event": "-15 N y",
+       "rise_ms": 20.00000000000135,
+       "delay_10_ms": 4.000000999999088,
+       "overshoot_pct": 9.240211436771094,
+       "steady_error": 0.04894617754257361
+      },
+      {
+       "event": "-20 N z",
+       "rise_ms": 16.99999999999946,
+       "delay_10_ms": 4.2000000000003155,
+       "overshoot_pct": 10.103856290461133,
+       "steady_error": 0.06440534833290064
+      },
+      {
+       "event": "+2 N m z",
+       "rise_ms": 23.999999999997357,
+       "delay_10_ms": 6.200000000000983,
+       "overshoot_pct": 8.024859094149207,
+       "steady_error": 0.036337034850938345
       }
      ]
     }
    },
-   "noisy": {
-    "bench_momentum_observer": {
-     "force_rmse": 2.7561600998664084,
-     "torque_rmse": 0.25189400929380956,
-     "valid_fraction": 1.0,
-     "steps": [
-      {
-       "event": "+20 N x",
-       "rise_ms": 16.000000000000014,
-       "delay_10_ms": 3.000000999999642,
-       "overshoot_pct": 21.538289194869687,
-       "steady_error": 0.08436916199784045
-      },
-      {
-       "event": "-15 N y",
-       "rise_ms": 12.9999999999999,
-       "delay_10_ms": 1.0000010000007507,
-       "overshoot_pct": 18.081135527738734,
-       "steady_error": 0.08524955389392516
-      },
-      {
-       "event": "-20 N z",
-       "rise_ms": 20.99999999999902,
-       "delay_10_ms": 1.2000000000002018,
-       "overshoot_pct": 20.822607351877775,
-       "steady_error": 0.11009061929805823
-      },
-      {
-       "event": "+2 N m z",
-       "rise_ms": 16.99999999999946,
-       "delay_10_ms": 2.200000000001424,
-       "overshoot_pct": 14.577405814365395,
-       "steady_error": 0.04616872044480558
-      }
-     ]
-    },
-    "bench_momentum_dkf": {
-     "force_rmse": 1.4257091276090876,
-     "torque_rmse": 0.1289175832330255,
-     "valid_fraction": 1.0,
-     "steps": [
-      {
-       "event": "+20 N x",
-       "rise_ms": 19.999999999999574,
-       "delay_10_ms": 7.000000999999202,
-       "overshoot_pct": 9.502922377437306,
-       "steady_error": 0.08916982515456867
-      },
-      {
-       "event": "-15 N y",
-       "rise_ms": 19.999999999999574,
-       "delay_10_ms": 5.00000100000031,
-       "overshoot_pct": 7.395014960437485,
-       "steady_error": 0.08183310934520503
-      },
-      {
-       "event": "-20 N z",
-       "rise_ms": 23.999999999999133,
-       "delay_10_ms": 4.2000000000003155,
-       "overshoot_pct": 9.185723798274982,
-       "steady_error": 0.13286953579069716
-      },
-      {
-       "event": "+2 N m z",
-       "rise_ms": 20.999999999997243,
-       "delay_10_ms": 5.200000000001538,
-       "overshoot_pct": 9.710766084313294,
-       "steady_error": 0.047183546087860476
-      }
-     ]
-    }
-   }
+   "step_joint_speed": [
+    0.4402483615621104,
+    0.3830176446903938,
+    0.33936721295267747,
+    0.44426337028126245
+   ]
   },
   "fast_sines": {
    "clean": {
     "bench_momentum_observer": {
-     "force_rmse": 1.3996536661928707,
-     "torque_rmse": 0.022876100237097803,
+     "force_rmse": 1.3979060146048263,
+     "torque_rmse": 0.022581546054392727,
      "valid_fraction": 1.0,
      "sines": [
       {
        "frequency_hz": 0.5,
-       "amplitude_ratio": 0.9993652118528203,
-       "phase_deg": -1.5955770268850529
+       "amplitude_ratio": 0.9992787813037206,
+       "phase_deg": -1.5868845349996548
       },
       {
        "frequency_hz": 2.0,
-       "amplitude_ratio": 0.9949550860417908,
-       "phase_deg": -6.99411557129838
+       "amplitude_ratio": 0.9955928188750652,
+       "phase_deg": -7.099120735691486
       },
       {
        "frequency_hz": 5.0,
-       "amplitude_ratio": 0.9708161738170418,
-       "phase_deg": -17.490658335911178
+       "amplitude_ratio": 0.9706834679775986,
+       "phase_deg": -17.519629412376048
       },
       {
        "frequency_hz": 10.0,
-       "amplitude_ratio": 0.885841859144208,
-       "phase_deg": -34.024825055691906
+       "amplitude_ratio": 0.8861515284652881,
+       "phase_deg": -33.96296694981456
       }
      ]
     },
     "bench_momentum_dkf": {
-     "force_rmse": 2.294767041040383,
-     "torque_rmse": 0.02298567427573629,
+     "force_rmse": 2.2925476504990745,
+     "torque_rmse": 0.022757328414722312,
      "valid_fraction": 1.0,
      "sines": [
       {
        "frequency_hz": 0.5,
-       "amplitude_ratio": 0.9995633845673959,
-       "phase_deg": -2.418586455759737
+       "amplitude_ratio": 0.9994764289134834,
+       "phase_deg": -2.409556609454768
       },
       {
        "frequency_hz": 2.0,
-       "amplitude_ratio": 1.0011871552313543,
-       "phase_deg": -10.423358702775232
+       "amplitude_ratio": 1.0018366649406067,
+       "phase_deg": -10.528784257042531
       },
       {
        "frequency_hz": 5.0,
-       "amplitude_ratio": 1.0036396416186508,
-       "phase_deg": -27.05850739625751
+       "amplitude_ratio": 1.0035416554889893,
+       "phase_deg": -27.08740091602732
       },
       {
        "frequency_hz": 10.0,
-       "amplitude_ratio": 0.944351779835764,
-       "phase_deg": -58.469613267241186
+       "amplitude_ratio": 0.9445341666935727,
+       "phase_deg": -58.400481801369665
+      }
+     ]
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 2.193014628347334,
+     "torque_rmse": 0.12628569724396294,
+     "valid_fraction": 1.0,
+     "sines": [
+      {
+       "frequency_hz": 0.5,
+       "amplitude_ratio": 1.0021297850291235,
+       "phase_deg": -2.334432883945027
+      },
+      {
+       "frequency_hz": 2.0,
+       "amplitude_ratio": 1.0020510564369107,
+       "phase_deg": -10.037519546912335
+      },
+      {
+       "frequency_hz": 5.0,
+       "amplitude_ratio": 0.9957473563245124,
+       "phase_deg": -25.892259096560196
+      },
+      {
+       "frequency_hz": 10.0,
+       "amplitude_ratio": 0.8948965728438727,
+       "phase_deg": -54.17828043859768
       }
      ]
     }
    },
    "noisy": {
     "bench_momentum_observer": {
-     "force_rmse": 2.9886120001818344,
-     "torque_rmse": 0.25576837431243343,
+     "force_rmse": 3.0111470321648617,
+     "torque_rmse": 0.25971697247632025,
      "valid_fraction": 1.0,
      "sines": [
       {
        "frequency_hz": 0.5,
-       "amplitude_ratio": 1.0037328327936035,
-       "phase_deg": -1.5538733494736903
+       "amplitude_ratio": 0.9979967628873185,
+       "phase_deg": -1.7602418540492693
       },
       {
        "frequency_hz": 2.0,
-       "amplitude_ratio": 0.9958035092200817,
-       "phase_deg": -7.253817016609872
+       "amplitude_ratio": 0.9964333169534071,
+       "phase_deg": -7.319915079077845
       },
       {
        "frequency_hz": 5.0,
-       "amplitude_ratio": 0.9770515322763265,
-       "phase_deg": -17.16059686225995
+       "amplitude_ratio": 0.9698686552741294,
+       "phase_deg": -16.99992439247194
       },
       {
        "frequency_hz": 10.0,
-       "amplitude_ratio": 0.8879917236506837,
-       "phase_deg": -32.63473625955618
+       "amplitude_ratio": 0.895906848534596,
+       "phase_deg": -33.675547448307384
       }
      ]
     },
     "bench_momentum_dkf": {
-     "force_rmse": 2.4187639311860054,
-     "torque_rmse": 0.10731959429750729,
+     "force_rmse": 2.444124394855993,
+     "torque_rmse": 0.10868533628056337,
      "valid_fraction": 1.0,
      "sines": [
       {
        "frequency_hz": 0.5,
-       "amplitude_ratio": 1.003909905617796,
-       "phase_deg": -2.3197969025751775
+       "amplitude_ratio": 0.9981473089260517,
+       "phase_deg": -2.5741467421721325
       },
       {
        "frequency_hz": 2.0,
-       "amplitude_ratio": 1.0019433838416458,
-       "phase_deg": -10.660410261188872
+       "amplitude_ratio": 1.0025111575891894,
+       "phase_deg": -10.707191792028738
       },
       {
        "frequency_hz": 5.0,
-       "amplitude_ratio": 1.0100353651908345,
-       "phase_deg": -26.767869721933096
+       "amplitude_ratio": 1.0027032153724622,
+       "phase_deg": -26.50809113223295
       },
       {
        "frequency_hz": 10.0,
-       "amplitude_ratio": 0.9473745856193697,
-       "phase_deg": -57.11041779515793
+       "amplitude_ratio": 0.9562610654268765,
+       "phase_deg": -58.190647666638995
+      }
+     ]
+    },
+    "bench_momentum_wrench_kf": {
+     "force_rmse": 2.482333390433933,
+     "torque_rmse": 0.19216766573856703,
+     "valid_fraction": 1.0,
+     "sines": [
+      {
+       "frequency_hz": 0.5,
+       "amplitude_ratio": 1.0008099980762395,
+       "phase_deg": -2.4997697653504076
+      },
+      {
+       "frequency_hz": 2.0,
+       "amplitude_ratio": 1.0026918147375872,
+       "phase_deg": -10.205688190254449
+      },
+      {
+       "frequency_hz": 5.0,
+       "amplitude_ratio": 0.9951398331630262,
+       "phase_deg": -25.37765404895751
+      },
+      {
+       "frequency_hz": 10.0,
+       "amplitude_ratio": 0.9047172081335473,
+       "phase_deg": -53.87349197058887
       }
      ]
     }
@@ -899,275 +1331,361 @@
   "Momentum observer": [
    {
     "label": "25 rad/s",
-    "rise_ms": 86.0000000000003,
-    "force_noise": 0.6771195785838844
+    "rise_ms": 83.99999999999963,
+    "force_noise": 0.6651633641738186
    },
    {
     "label": "50 rad/s",
-    "rise_ms": 40.000000000000924,
-    "force_noise": 1.3394390583790583
+    "rise_ms": 40.000000000000036,
+    "force_noise": 1.3225261562738195
    },
    {
     "label": "100 rad/s",
-    "rise_ms": 19.000000000000128,
-    "force_noise": 2.666318502792848
+    "rise_ms": 19.999999999999574,
+    "force_noise": 2.6456664926194327
    },
    {
     "label": "200 rad/s",
-    "rise_ms": 9.000000000000341,
-    "force_noise": 5.335618461796561
+    "rise_ms": 8.999999999999453,
+    "force_noise": 5.316157883843513
    },
    {
     "label": "400 rad/s",
-    "rise_ms": 3.9999999999995595,
-    "force_noise": 10.815033937049558
+    "rise_ms": 4.999999999999893,
+    "force_noise": 10.77692346558077
    }
   ],
   "Momentum DKF": [
    {
     "label": "25 rad/s",
-    "rise_ms": 85.00000000000085,
-    "force_noise": 0.16224018329066583
+    "rise_ms": 84.99999999999997,
+    "force_noise": 0.14202044769589667
    },
    {
     "label": "50 rad/s",
     "rise_ms": 41.999999999999815,
-    "force_noise": 0.33716662405968784
+    "force_noise": 0.3083181423751876
    },
    {
     "label": "100 rad/s",
-    "rise_ms": 21.000000000000796,
-    "force_noise": 0.829146956311694
+    "rise_ms": 20.999999999999908,
+    "force_noise": 0.7818481381535977
    },
    {
     "label": "200 rad/s",
-    "rise_ms": 11.000000000001009,
-    "force_noise": 2.1054442207768296
+    "rise_ms": 11.00000000000012,
+    "force_noise": 2.0632922343688915
    },
    {
     "label": "400 rad/s",
-    "rise_ms": 6.999999999999672,
-    "force_noise": 5.021515833092946
+    "rise_ms": 5.999999999999338,
+    "force_noise": 5.017664104557501
    }
   ],
   "Momentum DKF, noise model": [
    {
     "label": "S_d 0.01",
-    "rise_ms": 212.9999999999992,
-    "force_noise": 0.1167011309715052
+    "rise_ms": 213.99999999999952,
+    "force_noise": 0.10004489046834768
    },
    {
     "label": "S_d 0.1",
-    "rise_ms": 111.00000000000065,
-    "force_noise": 0.21145701672336598
+    "rise_ms": 110.99999999999977,
+    "force_noise": 0.193146185095005
    },
    {
     "label": "S_d 1",
-    "rise_ms": 60.99999999999994,
-    "force_noise": 0.4033654921526985
+    "rise_ms": 60.0000000000005,
+    "force_noise": 0.37537778016440565
    },
    {
     "label": "S_d 10",
-    "rise_ms": 34.000000000000696,
-    "force_noise": 0.8157159435205026
+    "rise_ms": 33.99999999999981,
+    "force_noise": 0.7643193002359169
    },
    {
     "label": "S_d 100",
-    "rise_ms": 20.00000000000135,
-    "force_noise": 1.663145016999104
+    "rise_ms": 19.000000000000128,
+    "force_noise": 1.5929288228732845
    },
    {
     "label": "S_d 1000",
-    "rise_ms": 11.000000000001009,
-    "force_noise": 3.304415121311188
+    "rise_ms": 11.999999999999567,
+    "force_noise": 3.2432243655003345
+   }
+  ],
+  "Momentum wrench KF": [
+   {
+    "label": "25 rad/s",
+    "rise_ms": 82.99999999999929,
+    "force_noise": 0.17107947587627761
+   },
+   {
+    "label": "50 rad/s",
+    "rise_ms": 41.999999999999815,
+    "force_noise": 0.4278998837033973
+   },
+   {
+    "label": "100 rad/s",
+    "rise_ms": 21.000000000000796,
+    "force_noise": 1.1337705097064747
+   },
+   {
+    "label": "200 rad/s",
+    "rise_ms": 11.00000000000012,
+    "force_noise": 2.8734406339477183
+   },
+   {
+    "label": "400 rad/s",
+    "rise_ms": 5.999999999999338,
+    "force_noise": 6.496741427992449
    }
   ]
  },
  "compute": {
   "bench_momentum_observer": {
-   "median": 6.0,
-   "p95": 9.958,
-   "p99": 18.64016999999981
+   "median": 6.042,
+   "p95": 9.75,
+   "p99": 18.327259999999427
   },
   "bench_momentum_dkf": {
    "median": 8.375,
-   "p95": 15.583,
-   "p99": 26.625
+   "p95": 15.291,
+   "p99": 25.958859999999987
+  },
+  "bench_momentum_wrench_kf": {
+   "median": 6.084,
+   "p95": 12.041,
+   "p99": 22.542
   }
  },
  "live": {
   "hold_steps": {
    "bench_momentum_observer": {
-    "max_force_difference": 2.267690420579929,
-    "rms_force_difference": 0.027836881366087533,
-    "filled_samples": 128,
-    "samples": 19275
+    "max_force_difference": 0.19377968820007244,
+    "rms_force_difference": 0.006101158986912928,
+    "filled_samples": 121,
+    "samples": 18582
    },
    "bench_momentum_dkf": {
-    "max_force_difference": 1.2449031374264319,
-    "rms_force_difference": 0.023591111534902134,
-    "filled_samples": 128,
-    "samples": 19275
+    "max_force_difference": 0.1049868953638989,
+    "rms_force_difference": 0.004807375779514462,
+    "filled_samples": 121,
+    "samples": 18582
+   },
+   "bench_momentum_wrench_kf": {
+    "max_force_difference": 0.10794445307099168,
+    "rms_force_difference": 0.004977755826465645,
+    "filled_samples": 121,
+    "samples": 18582
    }
   },
   "hold_ramp": {
    "bench_momentum_observer": {
-    "max_force_difference": 1.1160797385389554,
-    "rms_force_difference": 0.03643032711445163,
-    "filled_samples": 162,
-    "samples": 14467
+    "max_force_difference": 1.9822198713958747,
+    "rms_force_difference": 0.034776033780882246,
+    "filled_samples": 103,
+    "samples": 16370
    },
    "bench_momentum_dkf": {
-    "max_force_difference": 0.6884476376159601,
-    "rms_force_difference": 0.029289166968886293,
-    "filled_samples": 162,
-    "samples": 14467
+    "max_force_difference": 1.1124273042598523,
+    "rms_force_difference": 0.037027968102506574,
+    "filled_samples": 103,
+    "samples": 16370
+   },
+   "bench_momentum_wrench_kf": {
+    "max_force_difference": 1.4264796216784281,
+    "rms_force_difference": 0.03835474016508851,
+    "filled_samples": 103,
+    "samples": 16370
    }
   },
   "hold_sines": {
    "bench_momentum_observer": {
-    "max_force_difference": 0.3453073522957291,
-    "rms_force_difference": 0.00962195207660788,
-    "filled_samples": 253,
-    "samples": 19937
+    "max_force_difference": 0.595404358511753,
+    "rms_force_difference": 0.01039542899971236,
+    "filled_samples": 223,
+    "samples": 20271
    },
    "bench_momentum_dkf": {
-    "max_force_difference": 0.1822937691297189,
-    "rms_force_difference": 0.008052536076783167,
-    "filled_samples": 253,
-    "samples": 19937
+    "max_force_difference": 0.47146866386754505,
+    "rms_force_difference": 0.011524097107725064,
+    "filled_samples": 223,
+    "samples": 20271
+   },
+   "bench_momentum_wrench_kf": {
+    "max_force_difference": 0.554601865502074,
+    "rms_force_difference": 0.015063023595814603,
+    "filled_samples": 223,
+    "samples": 20271
    }
   },
   "hold_pulses": {
    "bench_momentum_observer": {
-    "max_force_difference": 0.9006628189759401,
-    "rms_force_difference": 0.011171978236937332,
-    "filled_samples": 165,
-    "samples": 13781
+    "max_force_difference": 0.11968851392347785,
+    "rms_force_difference": 0.002944155509234435,
+    "filled_samples": 116,
+    "samples": 13899
    },
    "bench_momentum_dkf": {
-    "max_force_difference": 0.6623359666534809,
-    "rms_force_difference": 0.01646516560791913,
-    "filled_samples": 165,
-    "samples": 13781
+    "max_force_difference": 0.05388524333462862,
+    "rms_force_difference": 0.0021404284673977926,
+    "filled_samples": 116,
+    "samples": 13899
+   },
+   "bench_momentum_wrench_kf": {
+    "max_force_difference": 0.06569647732455167,
+    "rms_force_difference": 0.002300725244791621,
+    "filled_samples": 116,
+    "samples": 13899
    }
   },
   "slow_free": {
    "bench_momentum_observer": {
-    "max_force_difference": 0.03722882413097717,
-    "rms_force_difference": 0.0009442366462925442,
-    "filled_samples": 269,
-    "samples": 13384
+    "max_force_difference": 0.00719012836742383,
+    "rms_force_difference": 0.00018921366985543426,
+    "filled_samples": 108,
+    "samples": 13372
    },
    "bench_momentum_dkf": {
-    "max_force_difference": 0.025854385281113345,
-    "rms_force_difference": 0.0010367668686329134,
-    "filled_samples": 269,
-    "samples": 13384
+    "max_force_difference": 0.0030084243764010392,
+    "rms_force_difference": 0.00014858511968393763,
+    "filled_samples": 108,
+    "samples": 13372
+   },
+   "bench_momentum_wrench_kf": {
+    "max_force_difference": 0.004046243385051448,
+    "rms_force_difference": 0.00016573023306131862,
+    "filled_samples": 108,
+    "samples": 13372
    }
   },
   "fast_free": {
    "bench_momentum_observer": {
-    "max_force_difference": 0.06901056137315444,
-    "rms_force_difference": 0.002350414468388322,
-    "filled_samples": 232,
-    "samples": 13375
+    "max_force_difference": 0.017102623054745202,
+    "rms_force_difference": 0.0005953795813517794,
+    "filled_samples": 50,
+    "samples": 13266
    },
    "bench_momentum_dkf": {
-    "max_force_difference": 0.025096580072207966,
-    "rms_force_difference": 0.0016059740261725292,
-    "filled_samples": 232,
-    "samples": 13375
+    "max_force_difference": 0.007006335983901893,
+    "rms_force_difference": 0.00042270716486407137,
+    "filled_samples": 50,
+    "samples": 13266
+   },
+   "bench_momentum_wrench_kf": {
+    "max_force_difference": 0.008577517585140797,
+    "rms_force_difference": 0.00046491236908095286,
+    "filled_samples": 50,
+    "samples": 13266
    }
   },
   "reversal_free": {
    "bench_momentum_observer": {
-    "max_force_difference": 0.010446838882843921,
-    "rms_force_difference": 0.00020985849579815597,
-    "filled_samples": 322,
-    "samples": 13285
+    "max_force_difference": 0.0012077398910927256,
+    "rms_force_difference": 4.6818768441151665e-05,
+    "filled_samples": 48,
+    "samples": 12979
    },
    "bench_momentum_dkf": {
-    "max_force_difference": 0.0024893582203900978,
-    "rms_force_difference": 0.0001310918509151412,
-    "filled_samples": 322,
-    "samples": 13285
+    "max_force_difference": 0.0006387989026340063,
+    "rms_force_difference": 3.6101685260609215e-05,
+    "filled_samples": 48,
+    "samples": 12979
+   },
+   "bench_momentum_wrench_kf": {
+    "max_force_difference": 0.000818555666804058,
+    "rms_force_difference": 4.00734687796239e-05,
+    "filled_samples": 48,
+    "samples": 12979
    }
   },
   "slow_steps": {
    "bench_momentum_observer": {
-    "max_force_difference": 3.0441123041033236,
-    "rms_force_difference": 0.05380013208336004,
-    "filled_samples": 324,
-    "samples": 19378
+    "max_force_difference": 0.24472823721654552,
+    "rms_force_difference": 0.007009753561697176,
+    "filled_samples": 73,
+    "samples": 19016
    },
    "bench_momentum_dkf": {
-    "max_force_difference": 1.8156357557159586,
-    "rms_force_difference": 0.05729566353644959,
-    "filled_samples": 324,
-    "samples": 19378
+    "max_force_difference": 0.1317437511370811,
+    "rms_force_difference": 0.005698647041944822,
+    "filled_samples": 73,
+    "samples": 19016
+   },
+   "bench_momentum_wrench_kf": {
+    "max_force_difference": 0.1389926011314792,
+    "rms_force_difference": 0.0056185807395065625,
+    "filled_samples": 73,
+    "samples": 19016
    }
   },
   "fast_sines": {
    "bench_momentum_observer": {
-    "max_force_difference": 0.6676169233907245,
-    "rms_force_difference": 0.014249209016735586,
-    "filled_samples": 328,
-    "samples": 20382
+    "max_force_difference": 0.3815674775898212,
+    "rms_force_difference": 0.007318773723940574,
+    "filled_samples": 109,
+    "samples": 19760
    },
    "bench_momentum_dkf": {
-    "max_force_difference": 0.7158845529011592,
-    "rms_force_difference": 0.015584792994807958,
-    "filled_samples": 328,
-    "samples": 20382
+    "max_force_difference": 0.5859895622842171,
+    "rms_force_difference": 0.013944651686572239,
+    "filled_samples": 109,
+    "samples": 19760
+   },
+   "bench_momentum_wrench_kf": {
+    "max_force_difference": 0.6487804048726872,
+    "rms_force_difference": 0.011115538311279824,
+    "filled_samples": 109,
+    "samples": 19760
    }
   }
  },
  "truth": {
   "hold_steps": {
    "lag_ms": 1.0,
-   "lag_match": 0.9904337108985269,
-   "reported_fraction": 0.984704982646038
+   "lag_match": 0.9920393350503395,
+   "reported_fraction": 0.9873529411764705
   },
   "hold_ramp": {
    "lag_ms": 1.0,
-   "lag_match": 0.8132909104056693,
-   "reported_fraction": 0.9824573965344408
+   "lag_match": 0.8160414155024467,
+   "reported_fraction": 0.9859275662547324
   },
   "hold_sines": {
    "lag_ms": 1.0,
-   "lag_match": 0.748549754573851,
-   "reported_fraction": 0.9793877437635424
+   "lag_match": 0.75482689747004,
+   "reported_fraction": 0.9850547252625146
   },
   "hold_pulses": {
-   "lag_ms": 2.0,
-   "lag_match": 0.9988727020464794,
-   "reported_fraction": 0.9767805896164884
+   "lag_ms": 1.0,
+   "lag_match": 0.999656770207654,
+   "reported_fraction": 0.9872162796764936
   },
   "slow_free": {
    "lag_ms": 0.0,
    "lag_match": 1.0,
-   "reported_fraction": 0.9750909090909091
+   "reported_fraction": 0.9913636363636363
   },
   "fast_free": {
    "lag_ms": 0.0,
    "lag_match": 1.0,
-   "reported_fraction": 0.9872715701427403
+   "reported_fraction": 0.9909991817437949
   },
   "reversal_free": {
    "lag_ms": 0.0,
    "lag_match": 1.0,
-   "reported_fraction": 0.9751818181818181
+   "reported_fraction": 0.9914537685244114
   },
   "slow_steps": {
    "lag_ms": 1.0,
-   "lag_match": 0.9868413323151031,
-   "reported_fraction": 0.9839402317783399
+   "lag_match": 0.993177444748965,
+   "reported_fraction": 0.9912352941176471
   },
   "fast_sines": {
    "lag_ms": 1.0,
-   "lag_match": 0.7487088354528795,
-   "reported_fraction": 0.9838324351352853
+   "lag_match": 0.756640344580043,
+   "reported_fraction": 0.9894994166342574
   }
  },
  "noise": {

@@ -82,6 +82,12 @@ public:
   MomentumDkfController() : ExternalForceEstimatorController("momentum_dkf") {}
 };
 
+class MomentumWrenchKfController : public ExternalForceEstimatorController
+{
+public:
+  MomentumWrenchKfController() : ExternalForceEstimatorController("momentum_wrench_kf") {}
+};
+
 }  // namespace external_force_estimator
 
 #endif  // EXTERNAL_FORCE_ESTIMATOR__EXTERNAL_FORCE_ESTIMATOR_CONTROLLER_HPP_

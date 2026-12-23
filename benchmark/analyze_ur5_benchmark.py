@@ -36,6 +36,7 @@ REPLAY = Path(get_package_prefix('external_force_estimator')) / 'lib' / 'externa
 ESTIMATORS = [
     ('bench_momentum_observer', 'momentum_observer', 'Momentum observer', '#257de0'),
     ('bench_momentum_dkf', 'momentum_dkf', 'Momentum DKF', '#f47230'),
+    ('bench_momentum_wrench_kf', 'momentum_wrench_kf', 'Momentum wrench KF', '#00b894'),
 ]
 TRUTH_COLOR = '#666666'
 TEXT = '#191919'
@@ -86,7 +87,9 @@ class Scenario:
         data = model.createData()
         tool = model.getFrameId('ur_arm_tool0')
         columns = [header.index(f'{model.names[j]}.position') for j in range(1, model.njoints)]
+        velocities = [header.index(f'{model.names[j]}.velocity') for j in range(1, model.njoints)]
         self.joint_t = joints[:, 0] - self.t0
+        self.joint_speed = np.linalg.norm(joints[:, velocities], axis=1)  # [rad/s]
         self.rotations = np.empty((len(joints), 3, 3))
         for i, row in enumerate(joints):
             pin.framesForwardKinematics(model, data, row[columns])
@@ -174,7 +177,9 @@ def sweep_params(base_params, path):
     base = yaml.safe_load(Path(base_params).read_text())
     gmo = base['bench_momentum_observer']['ros__parameters']
     dkf = base['bench_momentum_dkf']['ros__parameters']
-    params, families = {}, {'Momentum observer': [], 'Momentum DKF': [], 'Momentum DKF, noise model': []}
+    wkf = base['bench_momentum_wrench_kf']['ros__parameters']
+    params, families = {}, {'Momentum observer': [], 'Momentum DKF': [], 'Momentum DKF, noise model': [],
+                            'Momentum wrench KF': []}
     for w in BANDWIDTHS:
         name = f'sweep_gmo_{w:g}'
         params[name] = {'ros__parameters': dict(copy.deepcopy(gmo), observerGains=[w] * 6)}
@@ -183,6 +188,11 @@ def sweep_params(base_params, path):
         sd = w ** 4 * 1.0e-6 * H
         params[name] = {'ros__parameters': dict(copy.deepcopy(dkf), disturbanceProcessNoise=[sd] * 6)}
         families['Momentum DKF'].append((name, 'momentum_dkf', w))
+        name = f'sweep_wkf_{w:g}'
+        scale = (w / 100.0) ** 4  # the benchmark tuning is the 100 rad/s one
+        params[name] = {'ros__parameters': dict(copy.deepcopy(wkf), forceProcessNoise=wkf['forceProcessNoise'] * scale,
+                                                torqueProcessNoise=wkf['torqueProcessNoise'] * scale)}
+        families['Momentum wrench KF'].append((name, 'momentum_wrench_kf', w))
     for sd in CALIBRATED_SD:
         name = 'sweep_dkfn_' + f'{sd:g}'.replace('.', 'p')
         params[name] = {'ros__parameters': dict(
@@ -417,6 +427,7 @@ SWEEP_STYLE = {
     'Momentum observer': dict(color=ESTIMATORS[0][3], ls='-', offset=(4, 6), ha='left'),
     'Momentum DKF': dict(color=ESTIMATORS[1][3], ls='-', offset=(-6, -11), ha='right'),
     'Momentum DKF, noise model': dict(color=ESTIMATORS[1][3], ls='--', mfc='white', offset=(7, -3), ha='left'),
+    'Momentum wrench KF': dict(color=ESTIMATORS[2][3], ls='-', offset=(-7, 5), ha='right'),
 }
 
 
@@ -437,6 +448,28 @@ def figure_tradeoff(sweep, path):
     ax.legend(frameon=False, fontsize=8)
     ax.set_title(f'Bandwidth against noise, noisy joint samples ({NOISE["velocity"]:g} rad/s, '
                  f'{NOISE["effort"]:g} N m)', fontsize=10, color=TEXT)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def figure_step_errors(metrics, names, path):
+    """The steady-state error of the force steps, at rest and while moving."""
+    stepped = [n for n in names if 'step_joint_speed' in metrics[n]]
+    groups = [(n, i, e['event']) for n in stepped for i, e in enumerate(metrics[n]['clean'][ESTIMATORS[0][0]]['steps'])
+              if 'N m' not in e['event']]
+    fig, ax = plt.subplots(figsize=(11, 4.2))
+    width = 0.8 / len(ESTIMATORS)
+    x = np.arange(len(groups))
+    for k, (controller, _, label, color) in enumerate(ESTIMATORS):
+        values = [metrics[n]['clean'][controller]['steps'][i]['steady_error'] for n, i, _ in groups]
+        ax.bar(x + (k - (len(ESTIMATORS) - 1) / 2) * width, values, width * 0.92, color=color, label=label)
+    ax.set_xticks(x, [f'{n}\n{event}\n{metrics[n]["step_joint_speed"][i]:.2f} rad/s' for n, i, event in groups],
+                  fontsize=7.5)
+    style(ax, 'steady-state force error [N]')
+    ax.legend(frameon=False, fontsize=8)
+    ax.set_title('Force steps: error over the last 0.5 s of each step, and the RMS joint speed then', fontsize=10,
+                 color=TEXT)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -493,6 +526,19 @@ def write_results(metrics, sweep, compute, live, truth, names, path):
         cells = [f'{fmt(steps[c][i]["rise_ms"], 1)} ms / {fmt(steps[c][i]["overshoot_pct"], 1)} % / '
                  f'{fmt(steps[c][i]["steady_error"], 3)}' for c in controllers]
         lines.append(f'| {event["event"]} | ' + ' | '.join(cells) + ' |')
+
+    stepped = [n for n in names if 'step_joint_speed' in metrics[n]]
+    if stepped:
+        lines += ['', '## Steady-state error of the steps, at rest and while moving (clean)', '',
+                  'Norm of the mean error over the last 0.5 s of each step, and the RMS joint speed over that window: '
+                  'the arm also sways under the pushes when it holds.', '',
+                  '| scenario | step | joint speed | ' + ' | '.join(labels) + ' |', '|' + '---|' * (3 + len(labels))]
+    for n in stepped:
+        for i, event in enumerate(metrics[n]['clean'][controllers[0]]['steps']):
+            unit = 'N m' if 'N m' in event['event'] else 'N'
+            cells = [f'{fmt(metrics[n]["clean"][c]["steps"][i]["steady_error"], 3)} {unit}' for c in controllers]
+            lines.append(f'| {n} | {event["event"]} | {metrics[n]["step_joint_speed"][i]:.2f} rad/s | ' +
+                         ' | '.join(cells) + ' |')
 
     if 'hold_sines' in metrics:
         lines += ['', '## Sinusoids (hold_sines, clean)', '', '| frequency | ' + ' | '.join(
@@ -589,6 +635,10 @@ def main():
             scenario=s, clean=replay(params, s.dir / 'joint_states_filled.csv', s.dir / 'replay_clean', controllers),
             noisy=replay(params, s.dir / 'joint_states_noisy.csv', s.dir / 'replay_noisy', controllers))
         metrics[n] = {v: {c: score(s, runs[n][v][c]) for c, _ in controllers} for v in ['clean', 'noisy']}
+        if s.wrench.name == 'steps':  # how fast the arm moves over the window of the steady error
+            metrics[n]['step_joint_speed'] = [
+                float(np.sqrt(np.mean(s.joint_speed[(s.joint_t >= end - 0.5) & (s.joint_t < end)] ** 2)))
+                for _, end, _ in s.wrench.events]
         t = s.estimate(runs[n]['clean'][controllers[0][0]])[0]
         t = t[(t >= 0.0) & (t < s.end)]
         i = np.clip(np.searchsorted(s.truth_t, t - 1.0e-7), 0, len(s.truth_t) - 1)
@@ -652,6 +702,8 @@ def main():
     if sweep:
         figure_tradeoff(sweep, args.out / 'bandwidth_noise.png')
     figure_rmse(metrics, names, args.out / 'rmse.png')
+    if any('step_joint_speed' in metrics[n] for n in names):
+        figure_step_errors(metrics, names, args.out / 'step_errors.png')
     print('results in', args.out)
 
 

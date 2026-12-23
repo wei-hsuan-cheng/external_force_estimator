@@ -1,0 +1,64 @@
+// Copyright (c) 2026, Wei-Hsuan Cheng. All rights reserved.
+
+#ifndef EXTERNAL_FORCE_ESTIMATOR__MOMENTUM_WRENCH_KF_ESTIMATOR_HPP_
+#define EXTERNAL_FORCE_ESTIMATOR__MOMENTUM_WRENCH_KF_ESTIMATOR_HPP_
+
+#include <memory>
+
+#include <Eigen/Core>
+
+#include "external_force_estimator/model_order_estimator.hpp"
+#include "external_force_estimator/momentum_dynamics.hpp"
+#include "external_force_estimator/momentum_kalman_filter.hpp"
+
+namespace external_force_estimator
+{
+
+/**
+ * Cartesian wrench momentum Kalman filter (docs/momentum_wrench_kf.md): the state is the generalized momentum and the
+ * end-effector wrench in world-aligned axes, a random walk, with dp/dt = u + J_W^T F; the measurement is the momentum
+ * M(q) v. The filter estimates the wrench directly, with its covariance, and no projection; the external joint torque
+ * it reports is the one the wrench explains, J^T F. Declares only this estimator's parameters
+ * (config/momentum_wrench_kf_parameter.yaml).
+ */
+class MomentumWrenchKfEstimator : public ModelOrderEstimator
+{
+public:
+  MomentumWrenchKfEstimator();
+
+  bool providesCovariance() const override { return true; }
+  void configure(const std::shared_ptr<rclcpp_lifecycle::LifecycleNode> & node) override;
+  void reset(const Eigen::VectorXd & q, const Eigen::VectorXd & v, const Eigen::VectorXd & tau) override;
+  const ExternalWrenchEstimate & update(
+    const Eigen::VectorXd & q, const Eigen::VectorXd & v, const Eigen::VectorXd & tau, double dt) override;
+
+private:
+  /// The input map G = J_W^T and the measurement covariance R at the last evaluation of the dynamics.
+  void evaluate();
+  /// The wrench, external torque, their standard deviations and the diagnostics from the filter state.
+  void fillEstimate();
+
+  std::unique_ptr<MomentumDynamics> dynamics_;
+  std::unique_ptr<MomentumKalmanFilter> filter_;
+  Eigen::VectorXd torque_bias_;
+  Eigen::VectorXd momentum_variance_;  // floor of R
+  Eigen::VectorXd velocity_variance_;
+  double sigma_min_threshold_{0.0};
+  bool initialized_{false};
+
+  Eigen::VectorXd input_previous_;  // u = tau - bias - beta
+  Eigen::VectorXd input_;
+  Eigen::MatrixXd map_previous_;    // G = J_W^T, nv x 6
+  Eigen::MatrixXd map_;
+  Eigen::Matrix<double, 6, Eigen::Dynamic> world_jacobian_;  // LOCAL_WORLD_ALIGNED
+  Eigen::MatrixXd measurement_covariance_;
+  Eigen::MatrixXd velocity_covariance_map_;  // M diag(velocity_variance)
+  Eigen::Matrix<double, 6, 6> to_local_;     // blkdiag(R^T, R^T): world-aligned to end-effector axes
+  Eigen::Matrix<double, 6, 6> wrench_covariance_;  // end-effector axes
+  Eigen::MatrixXd torque_covariance_map_;          // J^T P_F, nv x 6
+  ExternalWrenchEstimate model_estimate_;  // model order
+};
+
+}  // namespace external_force_estimator
+
+#endif  // EXTERNAL_FORCE_ESTIMATOR__MOMENTUM_WRENCH_KF_ESTIMATOR_HPP_

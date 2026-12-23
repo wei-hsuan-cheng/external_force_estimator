@@ -91,6 +91,34 @@ inline std::function<Vector(double, const Vector &)> toolWrench(
   };
 }
 
+// J_W^T W at the tool0 frame, W in world-aligned axes at its origin (Pinocchio LOCAL_WORLD_ALIGNED): a contact force
+// fixed in the world while the arm moves. W(t) may change.
+inline std::function<Vector(double, const Vector &)> worldWrench(
+  const pinocchio::Model & model, std::function<Wrench(double)> W, double on)
+{
+  auto data = std::make_shared<pinocchio::Data>(model);
+  const auto tool = model.getFrameId("tool0");
+  return [&model, data, tool, W, on](double t, const Vector & q) {
+    if (t < on) {
+      return Vector::Zero(model.nv).eval();
+    }
+    Eigen::Matrix<double, 6, Eigen::Dynamic> J = Eigen::Matrix<double, 6, Eigen::Dynamic>::Zero(6, model.nv);
+    pinocchio::computeFrameJacobian(model, *data, q, tool, pinocchio::LOCAL_WORLD_ALIGNED, J);
+    return (J.transpose() * W(t)).eval();
+  };
+}
+
+// A world-aligned wrench in the tool0 axes at q.
+inline Wrench toTool(const pinocchio::Model & model, const Vector & q, const Wrench & world)
+{
+  pinocchio::Data data(model);
+  pinocchio::framesForwardKinematics(model, data, q);
+  const Eigen::Matrix3d Rt = data.oMf[model.getFrameId("tool0")].rotation().transpose();
+  Wrench local;
+  local << Rt * world.head<3>(), Rt * world.tail<3>();
+  return local;
+}
+
 inline efe::JointFriction someFriction(std::size_t n)
 {
   return efe::JointFriction::create(

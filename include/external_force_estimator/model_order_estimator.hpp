@@ -32,9 +32,22 @@ protected:
   /// A per-joint parameter in the order of jointNames, in the model's order; empty = fallback for every joint.
   Eigen::VectorXd perJoint(const std::vector<double> & values, double fallback, const std::string & name) const;
 
-  /// Build the model and fill settings_ from the parameters common to every model-based estimator.
+  /// Build the model and fill settings_ from the parameters common to every model-based estimator, and the
+  /// projection settings from those of the estimators that project an external joint torque onto a wrench.
   template<class Params>
   void configureCommon(const Params & p)
+  {
+    configureModel(p);
+    projection_settings_.joint_torque_std_dev = perJoint(p.jointTorqueStdDev, 1.0, "jointTorqueStdDev");
+    projection_settings_.damping_min = p.dampingMin;
+    projection_settings_.damping_high = p.dampingHigh;
+    projection_settings_.sigma_min_threshold = p.sigmaMinThreshold;
+    projection_settings_.relative_projection_error_threshold = p.relativeProjectionErrorThreshold;
+  }
+
+  /// Build the model and fill settings_ from the parameters common to every model-based estimator.
+  template<class Params>
+  void configureModel(const Params & p)
   {
     model_ = std::make_unique<JointSpaceModel>(p.urdfFile, p.jointNames, p.armature);
     if (!model_->model().existFrame(p.endEffectorFrame)) {
@@ -47,12 +60,6 @@ protected:
       model_->size(), model_->toModelOrder(f.fc, "jointFriction.fc"), model_->toModelOrder(f.fv, "jointFriction.fv"),
       model_->toModelOrder(f.kc, "jointFriction.kc"), model_->toModelOrder(f.as, "jointFriction.as"),
       model_->toModelOrder(f.vs, "jointFriction.vs"), f.coulombEpsilon);
-
-    projection_settings_.joint_torque_std_dev = perJoint(p.jointTorqueStdDev, 1.0, "jointTorqueStdDev");
-    projection_settings_.damping_min = p.dampingMin;
-    projection_settings_.damping_high = p.dampingHigh;
-    projection_settings_.sigma_min_threshold = p.sigmaMinThreshold;
-    projection_settings_.relative_projection_error_threshold = p.relativeProjectionErrorThreshold;
 
     settings_.joint_names = p.jointNames;
     settings_.frame = p.endEffectorFrame;

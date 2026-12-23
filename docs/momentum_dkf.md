@@ -24,7 +24,7 @@ with $G = I_n$, the white noises $w_p$ and $w_d$ of spectral densities $S_p$ (`m
 $S_p$ is torque noise and model error that the disturbance should not explain; $S_d$ is how fast the external torque may change.
 The filter is linear: $M$, $\beta$ and the measured momentum $y = M(q)\bar v$ come from the measured state, as in the momentum observer, and enter as known inputs.
 
-[momentum_kalman_filter.hpp](../include/external_force_estimator/momentum_kalman_filter.hpp) takes any $G \in \mathbb{R}^{n \times m}$, so the same filter estimates a wrench directly with $G = J^T$.
+[momentum_kalman_filter.hpp](../include/external_force_estimator/momentum_kalman_filter.hpp) takes any $G \in \mathbb{R}^{n \times m}$: the [momentum wrench KF](momentum_wrench_kf.md) estimates the wrench directly with $G = J^T$.
 
 
 ## Discretization

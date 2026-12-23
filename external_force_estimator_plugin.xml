@@ -9,4 +9,9 @@
          base_class_type="controller_interface::ChainableControllerInterface">
     <description>Joint-space momentum disturbance Kalman filter of the external joint torque, with its covariance, and the end-effector wrench that explains it.</description>
   </class>
+  <class name="external_force_estimator/MomentumWrenchKfController"
+         type="external_force_estimator::MomentumWrenchKfController"
+         base_class_type="controller_interface::ChainableControllerInterface">
+    <description>Cartesian wrench momentum Kalman filter: the end-effector wrench as a state, with its covariance, and the external joint torque it explains.</description>
+  </class>
 </library>

@@ -230,3 +230,5 @@ PLUGINLIB_EXPORT_CLASS(
   external_force_estimator::MomentumObserverController, controller_interface::ChainableControllerInterface)
 PLUGINLIB_EXPORT_CLASS(
   external_force_estimator::MomentumDkfController, controller_interface::ChainableControllerInterface)
+PLUGINLIB_EXPORT_CLASS(
+  external_force_estimator::MomentumWrenchKfController, controller_interface::ChainableControllerInterface)
