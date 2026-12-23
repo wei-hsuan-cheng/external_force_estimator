@@ -9,9 +9,11 @@ Each estimator is a standalone controller: it claims joint states and no command
 | Plugin | Model | Estimate |
 | --- | --- | --- |
 | `external_force_estimator/MomentumObserverController` | Generalized momentum observer of a fixed-base arm, with reflected inertia and joint friction | External joint torque, and the end-effector wrench that explains it (damped weighted least squares) |
+| `external_force_estimator/MomentumDkfController` | Momentum disturbance Kalman filter: the same model, with the external joint torque as a random-walk state | The same, with the standard deviation of each |
 
 The package depends on Pinocchio and ros2_control only, and reads the robot URDF at runtime.
-The math is in [docs/momentum_observer.md](docs/momentum_observer.md).
+The math is in [docs/momentum_observer.md](docs/momentum_observer.md) and [docs/momentum_dkf.md](docs/momentum_dkf.md).
+The [UR5 benchmark](benchmark/README.md) compares the two in MuJoCo: at the same bandwidth and under its assumed sensor noise, the DKF's estimate is about three times less noisy, at the cost of a second-order lag.
 
 
 ## Build
@@ -59,6 +61,7 @@ momentum_observer:
 ```
 
 The parameter schema, with every default and unit, is [config/momentum_observer_parameter.yaml](config/momentum_observer_parameter.yaml).
+The DKF (`type: external_force_estimator/MomentumDkfController`) takes the same parameters without `observerGains`, plus its noise model ([config/momentum_dkf_parameter.yaml](config/momentum_dkf_parameter.yaml), tuning in [docs/momentum_dkf.md](docs/momentum_dkf.md#configuration)).
 It is a build-time schema for `generate_parameter_library`, not a runtime configuration.
 Every joint in `jointNames` needs `position`, `velocity` and `effort` state interfaces; the order of `jointNames` is free, and every per-joint array follows it.
 URDF joints that are not listed are locked at zero.
@@ -67,7 +70,7 @@ The effort state is taken as the motor torque.
 The observer therefore subtracts the torque that overcomes the joint friction, and the reflected inertia belongs in `armature`: both should be the values of the dynamics model of the arm's controller.
 Torque-sensor bias goes in `torqueBias`.
 
-The estimator restarts from the measured state at each activation: the estimate starts at zero and reaches the external torque of each joint with the time constant `1 / observerGains`.
+The estimator restarts from the measured state at each activation: the estimate starts at zero and reaches the external torque of each joint with the time constant `1 / observerGains` (the DKF: with its bandwidth).
 
 
 ## Outputs
@@ -86,8 +89,28 @@ Every update also writes these state interfaces, as `<controller name>/<interfac
 | `diagnostics.projection_error`, `diagnostics.relative_projection_error` | what the wrench leaves unexplained, absolute [N m] and relative |
 | `external_torque.<joint>` | external torque on each joint of `jointNames` [N m] |
 
+The DKF also exports the standard deviations under its noise model:
+
+| Interface | Meaning |
+| --- | --- |
+| `wrench_std.force.{x,y,z}`, `wrench_std.torque.{x,y,z}` | standard deviation of the wrench [N, N m] |
+| `diagnostics.normalized_innovation_squared` | $e^T S^{-1} e$ of the last update; its mean is the joint count when the noise model is right |
+| `external_torque_std.<joint>` | standard deviation of the external torque of each joint [N m] |
+
 The estimate is invalid when the Jacobian is singular or when more than `relativeProjectionErrorThreshold` of the external torque is not a wrench at the end effector, for example a contact on the forearm.
 The external joint torque stays meaningful in that case.
+
+
+## Replay and Benchmark
+
+`external_force_estimator_replay` runs estimators offline on recorded joint samples, with the parameter file of their controllers, so several estimators or tunings can be compared on the same data:
+
+```bash
+ros2 run external_force_estimator external_force_estimator_replay --params estimators.yaml --input samples.csv \
+  --output-prefix out/run --estimator my_observer:momentum_observer --estimator my_dkf:momentum_dkf
+```
+
+The input and output formats are in [benchmark/README.md](benchmark/README.md#running-it), with the UR5 benchmark in MuJoCo that uses it.
 
 
 ## Adding an Estimator

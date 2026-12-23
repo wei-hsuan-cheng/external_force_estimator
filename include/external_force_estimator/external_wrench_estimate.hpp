@@ -19,6 +19,11 @@ struct ExternalWrenchEstimate
   double projection_error{0.0};             //!< |external_joint_torque - J^T wrench| [N m]
   double relative_projection_error{0.0};    //!< projection_error / observer_residual_norm
   bool valid{false};                        //!< the wrench explains the external torque
+
+  // Only from the estimators with a covariance (Kalman filters); left empty, or zero, by the others.
+  Eigen::VectorXd external_joint_torque_std;                                  //!< [N m], one entry per joint
+  Eigen::Matrix<double, 6, 1> wrench_std{Eigen::Matrix<double, 6, 1>::Zero()};  //!< [N; N m] in the EE frame
+  double normalized_innovation_squared{0.0};  //!< e^T S^-1 e of the last update; chi-square with nv dof if consistent
 };
 
 }  // namespace external_force_estimator

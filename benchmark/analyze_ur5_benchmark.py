@@ -1,0 +1,659 @@
+#!/usr/bin/env python3
+"""Replay, score and plot the UR5 benchmark recorded by run_ur5_benchmark.py.
+
+Every estimator is replayed (external_force_estimator_replay) on the recorded 1 kHz joint samples of each scenario,
+as recorded (clean: MuJoCo states have no noise) and with an assumed sensor noise, with the parameter file the
+controllers ran with. The clean replay is checked against the live controller output. Then the metrics of the
+comparison protocol (docs/benchmark.md) and the figures. Writes <out>/metrics.json, <out>/results.md, <out>/*.png.
+
+  source <workspace>/install/setup.bash
+  python3 analyze_ur5_benchmark.py [--data benchmark/data] [--out benchmark/results]
+"""
+import argparse
+import copy
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pinocchio as pin  # noqa: E402
+import yaml  # noqa: E402
+from ament_index_python.packages import get_package_prefix  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scenarios  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+REPLAY = Path(get_package_prefix('external_force_estimator')) / 'lib' / 'external_force_estimator' / \
+    'external_force_estimator_replay'
+
+# controller in ur5_estimators.yaml, estimator, label, color (categorical slots 1-3 of the reference palette)
+ESTIMATORS = [
+    ('bench_momentum_observer', 'momentum_observer', 'Momentum observer', '#257de0'),
+    ('bench_momentum_dkf', 'momentum_dkf', 'Momentum DKF', '#f47230'),
+]
+TRUTH_COLOR = '#666666'
+TEXT = '#191919'
+GRID = '#e6e6e6'
+
+# Assumed sensor noise of the noisy replay, white, per sample at 1 kHz.
+NOISE = {'position': 1.0e-5, 'velocity': 0.01, 'effort': 0.2}  # [rad], [rad/s], [N m]
+H = 1.0e-3
+BANDWIDTHS = [25.0, 50.0, 100.0, 200.0, 400.0]  # [rad/s] of the sweep
+CALIBRATED_SD = [0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]  # S_d of the noise-model DKF sweep
+FORCE = slice(0, 3)
+TORQUE = slice(3, 6)
+
+
+# ------------------------------------------------------------------------------------------------ data and replay
+
+def load_csv(path):
+    with open(path) as f:
+        header = f.readline().strip().split(',')
+    data = np.loadtxt(path, delimiter=',', skiprows=1, ndmin=2)
+    return header, data
+
+
+def wrench_columns(header, data, prefix=''):
+    names = ['force.x', 'force.y', 'force.z', 'torque.x', 'torque.y', 'torque.z']
+    return np.column_stack([data[:, header.index(prefix + n)] for n in names])
+
+
+class Scenario:
+    """A recorded scenario. Times are relative to its start; wrenches are rotated into the world axes."""
+
+    def __init__(self, directory, urdf):
+        self.dir = directory
+        self.meta = json.loads((directory / 'scenario.json').read_text())
+        self.name = self.meta['name']
+        self.t0 = self.meta['t0']
+        self.end = self.meta['duration']
+        self.motion, self.wrench = scenarios.scenario(self.name)
+        _, gt = load_csv(directory / 'ground_truth.csv')
+        # MuJoCo reports the wrench it applied on a wall-clock timer, stamped with the sim time: some sim steps
+        # repeat, some are missing. One value per stamp (the last one).
+        stamps, last = np.unique(gt[::-1, 0], return_index=True)
+        self.truth_t = stamps - self.t0
+        self.truth = gt[::-1][last, 1:7]
+        # The tool0 orientation at every joint sample, by forward kinematics.
+        header, joints = load_csv(directory / 'joint_states.csv')
+        model = pin.buildModelFromUrdf(str(urdf))
+        data = model.createData()
+        tool = model.getFrameId('ur_arm_tool0')
+        columns = [header.index(f'{model.names[j]}.position') for j in range(1, model.njoints)]
+        self.joint_t = joints[:, 0] - self.t0
+        self.rotations = np.empty((len(joints), 3, 3))
+        for i, row in enumerate(joints):
+            pin.framesForwardKinematics(model, data, row[columns])
+            self.rotations[i] = data.oMf[tool].rotation
+        # The applied wrench trails the command by the transport of the command message: the lag that matches the
+        # reported samples best. Between the reported samples, the truth is the command delayed by it.
+        reported = self.world(self.truth_t, self.truth)
+        errors = [np.mean(np.abs(self.command(self.truth_t - 1.0e-3 * k) - reported)) for k in range(6)]
+        self.lag = 1.0e-3 * int(np.argmin(errors))
+        self.lag_match = float(np.mean(np.all(np.abs(self.command(self.truth_t - self.lag) - reported) < 1.0e-6,
+                                              axis=1)))
+
+    def command(self, t):
+        """The commanded wrench at times t, world axes."""
+        return np.array([self.wrench(x) for x in t]).reshape(len(t), 6)
+
+    def world(self, t, w):
+        """Tool0-axes wrenches at times t in the world axes."""
+        R = self.rotations[np.clip(np.searchsorted(self.joint_t, t - 1.0e-7), 0, len(self.joint_t) - 1)]
+        return np.concatenate([np.einsum('nij,nj->ni', R, w[:, FORCE]), np.einsum('nij,nj->ni', R, w[:, TORQUE])],
+                              axis=1)
+
+    def truth_at(self, t):
+        """The applied wrench at times t, world axes: as MuJoCo reported it, else the command delayed by the lag."""
+        i = np.clip(np.searchsorted(self.truth_t, t - 1.0e-7), 0, len(self.truth_t) - 1)
+        reported = np.abs(self.truth_t[i] - t) < 1.0e-7
+        w = self.command(t - self.lag)
+        w[reported] = self.world(t[reported], self.truth[i[reported]])
+        return w
+
+    def estimate(self, run):
+        """Times and world-axes wrench of a replayed or live estimate."""
+        t = run['t'] - self.t0
+        return t, self.world(t, run['wrench'])
+
+    def live(self, controller):
+        _, data = load_csv(self.dir / f'live_{controller}.csv')
+        t = data[:, 0] - self.t0
+        return t, self.world(t, data[:, 1:7])
+
+
+def fill_gaps(src, dst):
+    """Puts back the joint samples the realtime publisher of the joint state broadcaster dropped, so the replay steps
+    like the live controllers did: a replay over the longer step would differ from them (most for the momentum
+    observer, whose discrete update rings for K dt near 2). Every recorded stamp stays; an interval of m control
+    periods gets m - 1 evenly spaced samples, filled by linear interpolation. Returns how many were filled."""
+    header, data = load_csv(src)
+    t = data[:, 0]
+    steps = np.maximum(1, np.round(np.diff(t) / H)).astype(int)
+    times = np.concatenate([t[i] + np.arange(m) * (t[i + 1] - t[i]) / m for i, m in enumerate(steps)] + [t[-1:]])
+    filled = np.column_stack([times] + [np.interp(times, t, data[:, i]) for i in range(1, data.shape[1])])
+    np.savetxt(dst, filled, delimiter=',', header=','.join(header), comments='', fmt='%.17g')
+    return int(len(times) - len(t))
+
+
+def add_noise(src, dst, seed):
+    header, data = load_csv(src)
+    rng = np.random.default_rng(seed)
+    noisy = data.copy()
+    for i, name in enumerate(header):
+        kind = name.rsplit('.', 1)[-1]
+        if kind in NOISE:
+            noisy[:, i] += rng.normal(0.0, NOISE[kind], len(noisy))
+    np.savetxt(dst, noisy, delimiter=',', header=','.join(header), comments='', fmt='%.17g')
+
+
+def replay(params, samples, prefix, controllers):
+    command = [str(REPLAY), '--params', str(params), '--input', str(samples), '--output-prefix', str(prefix)]
+    for controller, estimator in controllers:
+        command += ['--estimator', f'{controller}:{estimator}']
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+    out = {}
+    for controller, _ in controllers:
+        header, data = load_csv(f'{prefix}_{controller}.csv')
+        out[controller] = dict(header=header, t=data[:, 0], update_us=data[:, 1], wrench=wrench_columns(
+            header, data, 'wrench.'), valid=data[:, header.index('valid')])
+        if 'wrench_std.force.x' in header:
+            out[controller]['wrench_std'] = np.column_stack(
+                [data[:, header.index('wrench_std.' + n)] for n in
+                 ['force.x', 'force.y', 'force.z', 'torque.x', 'torque.y', 'torque.z']])
+    return out
+
+
+def sweep_params(base_params, path):
+    base = yaml.safe_load(Path(base_params).read_text())
+    gmo = base['bench_momentum_observer']['ros__parameters']
+    dkf = base['bench_momentum_dkf']['ros__parameters']
+    params, families = {}, {'Momentum observer': [], 'Momentum DKF': [], 'Momentum DKF, noise model': []}
+    for w in BANDWIDTHS:
+        name = f'sweep_gmo_{w:g}'
+        params[name] = {'ros__parameters': dict(copy.deepcopy(gmo), observerGains=[w] * 6)}
+        families['Momentum observer'].append((name, 'momentum_observer', w))
+        name = f'sweep_dkf_{w:g}'
+        sd = w ** 4 * 1.0e-6 * H
+        params[name] = {'ros__parameters': dict(copy.deepcopy(dkf), disturbanceProcessNoise=[sd] * 6)}
+        families['Momentum DKF'].append((name, 'momentum_dkf', w))
+    for sd in CALIBRATED_SD:
+        name = 'sweep_dkfn_' + f'{sd:g}'.replace('.', 'p')
+        params[name] = {'ros__parameters': dict(
+            copy.deepcopy(dkf), disturbanceProcessNoise=[sd] * 6, velocityStdDev=[NOISE['velocity']] * 6,
+            momentumProcessNoise=[NOISE['effort'] ** 2 * H] * 6, momentumMeasurementStdDev=[1.0e-6] * 6)}
+        families['Momentum DKF, noise model'].append((name, 'momentum_dkf', sd))
+    Path(path).write_text(yaml.safe_dump(params, sort_keys=False))
+    return families
+
+
+# ------------------------------------------------------------------------------------------------------- metrics
+
+def rms(x):
+    return float(np.sqrt(np.mean(np.sum(np.square(x), axis=1)))) if len(x) else float('nan')
+
+
+def projected(s, w, reference_time, part):
+    """The estimate along the commanded wrench direction of an event, over its amplitude: 1 when exact."""
+    reference = s.wrench(reference_time)[part]
+    amplitude = np.linalg.norm(reference)
+    return w[:, part] @ (reference / amplitude) / amplitude, amplitude
+
+
+def step_metrics(s, t, w):
+    out = []
+    for start, end, label in s.wrench.events:
+        part = TORQUE if 'N m' in label else FORCE
+        m = (t >= start - 0.05) & (t < end)
+        y, _ = projected(s, w[m], 0.5 * (start + end), part)
+        tt = t[m] - start - s.lag  # from the applied onset
+        after = tt >= 0.0
+        t10 = tt[after][np.argmax(y[after] >= 0.1)] if (y[after] >= 0.1).any() else float('nan')
+        t90 = tt[after][np.argmax(y[after] >= 0.9)] if (y[after] >= 0.9).any() else float('nan')
+        window = after & (tt < 0.3)
+        tail = (t >= end - 0.5) & (t < end)
+        err = w[tail][:, part] - s.truth_at(t[tail])[:, part]
+        out.append(dict(event=label, rise_ms=1e3 * (t90 - t10), delay_10_ms=1e3 * t10,
+                        overshoot_pct=100.0 * (y[window].max() - 1.0),
+                        steady_error=float(np.linalg.norm(err.mean(axis=0)))))
+    return out
+
+
+def sine_metrics(s, t, w):
+    out = []
+    for start, end, label in s.wrench.events:
+        f = float(label.split()[0])
+        begin = start + max(0.25, 1.0 / f)
+        m = (t >= begin) & (t < end)
+        y, _ = projected(s, w[m], start + 0.25 / f, FORCE)
+        truth, _ = projected(s, s.truth_at(t[m]), start + 0.25 / f, FORCE)
+        basis = np.column_stack([np.sin(2 * math.pi * f * t[m]), np.cos(2 * math.pi * f * t[m]), np.ones(m.sum())])
+        a = np.linalg.lstsq(basis, y, rcond=None)[0]
+        b = np.linalg.lstsq(basis, truth, rcond=None)[0]
+        ratio = math.hypot(a[0], a[1]) / math.hypot(b[0], b[1])
+        phase = math.degrees(math.atan2(a[1], a[0]) - math.atan2(b[1], b[0]))
+        phase = (phase + 180.0) % 360.0 - 180.0
+        out.append(dict(frequency_hz=f, amplitude_ratio=ratio, phase_deg=phase))
+    return out
+
+
+def pulse_metrics(s, t, w, threshold=5.0):
+    out = []
+    for start, end, label in s.wrench.events:
+        m = (t >= start) & (t < end + 0.2)
+        magnitude = np.linalg.norm(w[m][:, FORCE], axis=1)
+        hit = magnitude >= threshold
+        onset = start + s.lag
+        out.append(dict(event=label, detection_ms=1e3 * (t[m][np.argmax(hit)] - onset) if hit.any() else float('nan'),
+                        peak_ratio=float(magnitude.max() / 30.0)))
+    return out
+
+
+def free_metrics(t, w, begin):
+    m = t >= begin
+    magnitude = np.linalg.norm(w[m][:, FORCE], axis=1)
+    return dict(force_rms=float(np.sqrt(np.mean(magnitude ** 2))), force_p95=float(np.percentile(magnitude, 95)),
+                force_max=float(magnitude.max()),
+                torque_rms=float(np.sqrt(np.mean(np.sum(w[m][:, TORQUE] ** 2, axis=1)))))
+
+
+def rest_metrics(t, w):
+    m = (t >= 0.5) & (t < 3.5)
+    f = w[m][:, FORCE]
+    return dict(force_bias=float(np.linalg.norm(f.mean(axis=0))), force_noise=float(np.sqrt(np.trace(np.cov(f.T)))),
+                torque_noise=float(np.sqrt(np.trace(np.cov(w[m][:, TORQUE].T)))))
+
+
+def score(s, run):
+    t, w = s.estimate(run)
+    m = (t >= 0.0) & (t < s.end)
+    t, w = t[m], w[m]
+    err = w - s.truth_at(t)
+    out = dict(force_rmse=rms(err[:, FORCE]), torque_rmse=rms(err[:, TORQUE]),
+               valid_fraction=float(run['valid'][m].mean()))
+    if s.wrench.name in ('steps', 'ramp'):
+        out['steps'] = step_metrics(s, t, w) if s.wrench.name == 'steps' else []
+    if s.wrench.name == 'sines':
+        out['sines'] = sine_metrics(s, t, w)
+    if s.wrench.name == 'pulses':
+        out['pulses'] = pulse_metrics(s, t, w)
+    if s.wrench.name == 'none':
+        out['free'] = free_metrics(t, w, scenarios.MOTION_START + scenarios.MOTION_RAMP)
+    if s.motion.name == 'hold':
+        out['rest'] = rest_metrics(t, w)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------- figures
+
+def style(ax, ylabel=None, xlabel=None):
+    ax.spines[['top', 'right']].set_visible(False)
+    ax.spines[['left', 'bottom']].set_color('#999999')
+    ax.tick_params(colors=TEXT, labelsize=8)
+    ax.grid(True, color=GRID, linewidth=0.6)
+    ax.set_axisbelow(True)
+    if ylabel:
+        ax.set_ylabel(ylabel, color=TEXT, fontsize=9)
+    if xlabel:
+        ax.set_xlabel(xlabel, color=TEXT, fontsize=9)
+
+
+def plot_series(ax, s, runs, part_index, window, label_truth=True):
+    t_grid, _ = s.estimate(runs[ESTIMATORS[0][0]])  # the sample times, where MuJoCo reported the applied wrench
+    t_grid = t_grid[(t_grid >= window[0]) & (t_grid < window[1])]
+    ax.plot(t_grid, s.truth_at(t_grid)[:, part_index], color=TRUTH_COLOR, lw=2.2, label='Applied (MuJoCo)' if
+            label_truth else None, solid_capstyle='round')
+    for controller, _, label, color in ESTIMATORS:
+        t, w = s.estimate(runs[controller])
+        m = (t >= window[0]) & (t < window[1])
+        ax.plot(t[m], w[m][:, part_index], color=color, lw=1.3, label=label)
+
+
+AXIS = ['$f_x$', '$f_y$', '$f_z$', '$\\tau_x$', '$\\tau_y$', '$\\tau_z$']
+
+
+def figure_steps(s, runs, path):
+    fig, axes = plt.subplots(4, 2, figsize=(11, 9), gridspec_kw=dict(width_ratios=[3, 1.2]))
+    for row, ((start, end, label), k) in enumerate(zip(s.wrench.events, [0, 1, 2, 5])):
+        plot_series(axes[row, 0], s, runs, k, (3.0, 16.0), label_truth=row == 0)
+        style(axes[row, 0], f'{AXIS[k]} [{"N m" if k >= 3 else "N"}]', 'time [s]' if row == 3 else None)
+        plot_series(axes[row, 1], s, runs, k, (start - 0.02, start + 0.10), label_truth=False)
+        style(axes[row, 1], None, 'time [s]' if row == 3 else None)
+        axes[row, 1].set_title(f'{label}: onset', fontsize=8, color=TEXT)
+    axes[0, 0].legend(frameon=False, fontsize=8, ncol=3, loc='upper right')
+    fig.suptitle('Holding the home pose, wrench steps at the tool (world axes)', fontsize=11, color=TEXT)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def figure_ramp_pulses(ramp, ramp_runs, pulses, pulse_runs, path):
+    fig, axes = plt.subplots(2, 2, figsize=(11, 6), gridspec_kw=dict(width_ratios=[2, 1.4]))
+    for k, ax in zip([0, 2], axes[:, 0]):
+        plot_series(ax, ramp, ramp_runs, k, (3.0, 13.0), label_truth=k == 0)
+        style(ax, f'{AXIS[k]} [N]', 'time [s]' if k == 2 else None)
+    axes[0, 0].set_title('Ramp to 25 N and back', fontsize=9, color=TEXT)
+    axes[0, 0].legend(frameon=False, fontsize=8, loc='upper left')
+    for ax, (start, width) in zip(axes[:, 1], [scenarios.PULSES[0], scenarios.PULSES[2]]):
+        plot_series(ax, pulses, pulse_runs, 0, (start - 0.03, start + width + 0.12), label_truth=False)
+        style(ax, '$f_x$ [N]', 'time [s]')
+        ax.set_title(f'{30:g} N impact for {1000 * width:.0f} ms', fontsize=9, color=TEXT)
+    fig.suptitle('Holding the home pose: ramp and impacts at the tool (world axes)', fontsize=11, color=TEXT)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def figure_sines(s, runs, metrics, path):
+    fig = plt.figure(figsize=(11, 6.5))
+    grid = fig.add_gridspec(2, 4, height_ratios=[1, 1.1])
+    for i, (start, end, label) in enumerate(s.wrench.events):
+        ax = fig.add_subplot(grid[0, i])
+        f = float(label.split()[0])
+        plot_series(ax, s, runs, 0, (end - min(2.0 / f, 1.0), end), label_truth=i == 0)
+        style(ax, '$f_x$ [N]' if i == 0 else None, 'time [s]')
+        ax.set_title(label, fontsize=9, color=TEXT)
+    fig.axes[0].legend(frameon=False, fontsize=7, loc='upper center')
+    frequencies = np.logspace(math.log10(0.3), math.log10(15.0), 200)
+    w = 2 * math.pi * frequencies
+    amp, phase = fig.add_subplot(grid[1, :2]), fig.add_subplot(grid[1, 2:])
+    k = 100.0
+    amp.plot(frequencies, k / np.sqrt(w ** 2 + k ** 2), color='#bbbbbb', lw=1.0, ls='--',
+             label='first order, 100 rad/s')
+    phase.plot(frequencies, -np.degrees(np.arctan2(w, k)), color='#bbbbbb', lw=1.0, ls='--')
+    amp.plot(frequencies, 1.0 / np.sqrt(1.0 + (w / k) ** 4), color='#bbbbbb', lw=1.0, ls=':',
+             label='Butterworth, 100 rad/s')
+    phase.plot(frequencies, -np.degrees(np.arctan2(math.sqrt(2) * w * k, k * k - w * w)), color='#bbbbbb', lw=1.0,
+               ls=':')
+    for controller, _, label, color in ESTIMATORS:
+        rows = metrics[controller]['sines']
+        f = [r['frequency_hz'] for r in rows]
+        amp.plot(f, [r['amplitude_ratio'] for r in rows], 'o-', color=color, lw=1.3, ms=6, label=label)
+        phase.plot(f, [r['phase_deg'] for r in rows], 'o-', color=color, lw=1.3, ms=6)
+    for ax, ylabel in [(amp, 'amplitude ratio'), (phase, 'phase [deg]')]:
+        ax.set_xscale('log')
+        style(ax, ylabel, 'frequency [Hz]')
+    amp.legend(frameon=False, fontsize=8, loc='lower left')
+    fig.suptitle('10 N sinusoidal force at the tool while holding: tracking and frequency response', fontsize=11,
+                 color=TEXT)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def figure_motion(rows, path, title):
+    """rows: (scenario, runs, window, components); a component None plots the force magnitude."""
+    panels = [(s, runs, window, k, j == 0) for s, runs, window, components in rows for j, k in enumerate(components)]
+    fig, axes = plt.subplots(len(panels), 1, figsize=(11, 2.1 * len(panels) + 0.7), squeeze=False)
+    for ax, (s, runs, window, k, first) in zip(axes[:, 0], panels):
+        xlabel = 'time [s]' if ax is axes[-1, 0] else None
+        if k is None:
+            for controller, _, label, color in ESTIMATORS:
+                t, w = s.estimate(runs[controller])
+                m = (t >= window[0]) & (t < window[1])
+                ax.plot(t[m], np.linalg.norm(w[m][:, FORCE], axis=1), color=color, lw=1.2, label=label)
+            style(ax, '|f| [N]', xlabel)
+        else:
+            plot_series(ax, s, runs, k, window)
+            style(ax, f'{AXIS[k]} [{"N m" if k >= 3 else "N"}]', xlabel)
+        if first:
+            ax.set_title(f'{s.name}: {s.motion.description}; {s.wrench.description}', fontsize=8.5, color=TEXT,
+                         loc='left')
+    axes[0, 0].legend(frameon=False, fontsize=8, ncol=4, loc='upper right')
+    fig.suptitle(title, fontsize=11, color=TEXT)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+# A family's colour is its estimator's; a variant of an estimator is dashed with open markers.
+SWEEP_STYLE = {
+    'Momentum observer': dict(color=ESTIMATORS[0][3], ls='-', offset=(4, 6), ha='left'),
+    'Momentum DKF': dict(color=ESTIMATORS[1][3], ls='-', offset=(-6, -11), ha='right'),
+    'Momentum DKF, noise model': dict(color=ESTIMATORS[1][3], ls='--', mfc='white', offset=(7, -3), ha='left'),
+}
+
+
+def figure_tradeoff(sweep, path):
+    fig, ax = plt.subplots(figsize=(7.5, 5))
+    for family, points in sweep.items():
+        st = SWEEP_STYLE[family]
+        x = [p['rise_ms'] for p in points]
+        y = [p['force_noise'] for p in points]
+        ax.plot(x, y, marker='o', ls=st['ls'], color=st['color'], mfc=st.get('mfc', st['color']), mew=1.4, lw=1.4,
+                ms=6, label=family)
+        for p in points:
+            ax.annotate(p['label'], (p['rise_ms'], p['force_noise']), textcoords='offset points',
+                        xytext=st['offset'], ha=st['ha'], fontsize=7, color=TEXT)
+    ax.set_xscale('log')
+    ax.set_yscale('log')
+    style(ax, 'force noise at rest, std [N]', '10-90 % rise time of a 20 N step [ms]')
+    ax.legend(frameon=False, fontsize=8)
+    ax.set_title(f'Bandwidth against noise, noisy joint samples ({NOISE["velocity"]:g} rad/s, '
+                 f'{NOISE["effort"]:g} N m)', fontsize=10, color=TEXT)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def figure_rmse(metrics, names, path):
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
+    width = 0.8 / len(ESTIMATORS)
+    x = np.arange(len(names))
+    for ax, variant in zip(axes, ['clean', 'noisy']):
+        for i, (controller, _, label, color) in enumerate(ESTIMATORS):
+            values = [metrics[n][variant][controller]['force_rmse'] for n in names]
+            ax.bar(x + (i - (len(ESTIMATORS) - 1) / 2) * width, values, width * 0.92, color=color, label=label)
+        ax.set_xticks(x, names, rotation=35, ha='right', fontsize=8)
+        style(ax, 'force RMSE [N]' if variant == 'clean' else None)
+        ax.set_title('as recorded (no sensor noise)' if variant == 'clean' else
+                     f'with sensor noise ({NOISE["velocity"]:g} rad/s, {NOISE["effort"]:g} N m)',
+                     fontsize=9, color=TEXT)
+    axes[0].legend(frameon=False, fontsize=8)
+    fig.suptitle('Force error over each scenario', fontsize=11, color=TEXT)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+# ------------------------------------------------------------------------------------------------------ results
+
+def fmt(x, digits=2):
+    return '-' if x is None or (isinstance(x, float) and math.isnan(x)) else f'{x:.{digits}f}'
+
+
+def write_results(metrics, sweep, compute, live, truth, names, path):
+    labels = [label for _, _, label, _ in ESTIMATORS]
+    controllers = [c for c, _, _, _ in ESTIMATORS]
+    lines = ['# UR5 benchmark results', '',
+             'Generated by `analyze_ur5_benchmark.py` from the recorded scenarios; see [../README.md](../README.md) '
+             'for the scenarios and the protocol. Clean: the joint samples as MuJoCo gives them, no sensor noise. '
+             f'Noisy: white noise of {NOISE["position"]:g} rad, {NOISE["velocity"]:g} rad/s and {NOISE["effort"]:g} '
+             'N m added to every 1 kHz sample (assumed values, not measured on hardware). Wrenches in the world axes.',
+             '', '## Force and torque RMSE', '',
+             '| scenario | ' + ' | '.join(f'{l}, clean' for l in labels) + ' | ' +
+             ' | '.join(f'{l}, noisy' for l in labels) + ' |',
+             '|' + '---|' * (1 + 2 * len(labels))]
+    for n in names:
+        cells = [f'{fmt(metrics[n][v][c]["force_rmse"])} N, {fmt(metrics[n][v][c]["torque_rmse"], 3)} N m'
+                 for v in ['clean', 'noisy'] for c in controllers]
+        lines.append(f'| {n} | ' + ' | '.join(cells) + ' |')
+
+    if 'hold_steps' in metrics:
+        lines += ['', '## Steps (hold_steps, clean)', '', '| step | ' + ' | '.join(
+            f'{l}: rise / overshoot / steady error' for l in labels) + ' |', '|' + '---|' * (1 + len(labels))]
+    steps = {c: metrics['hold_steps']['clean'][c]['steps'] for c in controllers} if 'hold_steps' in metrics else {}
+    for i, event in enumerate(steps.get(controllers[0], [])):
+        cells = [f'{fmt(steps[c][i]["rise_ms"], 1)} ms / {fmt(steps[c][i]["overshoot_pct"], 1)} % / '
+                 f'{fmt(steps[c][i]["steady_error"], 3)}' for c in controllers]
+        lines.append(f'| {event["event"]} | ' + ' | '.join(cells) + ' |')
+
+    if 'hold_sines' in metrics:
+        lines += ['', '## Sinusoids (hold_sines, clean)', '', '| frequency | ' + ' | '.join(
+            f'{l}: amplitude ratio / phase' for l in labels) + ' |', '|' + '---|' * (1 + len(labels))]
+    sines = {c: metrics['hold_sines']['clean'][c]['sines'] for c in controllers} if 'hold_sines' in metrics else {}
+    for i, row in enumerate(sines.get(controllers[0], [])):
+        cells = [f'{fmt(sines[c][i]["amplitude_ratio"], 3)} / {fmt(sines[c][i]["phase_deg"], 1)} deg'
+                 for c in controllers]
+        lines.append(f'| {row["frequency_hz"]:g} Hz | ' + ' | '.join(cells) + ' |')
+
+    if 'hold_pulses' in metrics:
+        lines += ['', '## Impacts (hold_pulses): detection delay at 5 N and peak / 30 N', '',
+                  '| impact | ' + ' | '.join(f'{l}, clean' for l in labels) + ' | ' +
+                  ' | '.join(f'{l}, noisy' for l in labels) + ' |', '|' + '---|' * (1 + 2 * len(labels))]
+    pulses = metrics['hold_pulses']['clean'][controllers[0]]['pulses'] if 'hold_pulses' in metrics else []
+    for i, row in enumerate(pulses):
+        cells = [f'{fmt(metrics["hold_pulses"][v][c]["pulses"][i]["detection_ms"], 0)} ms / '
+                 f'{fmt(metrics["hold_pulses"][v][c]["pulses"][i]["peak_ratio"], 2)}'
+                 for v in ['clean', 'noisy'] for c in controllers]
+        lines.append(f'| {row["event"]} | ' + ' | '.join(cells) + ' |')
+
+    lines += ['', '## Free-space motion: the force read with no contact (RMS / 95th percentile / max)', '',
+              '| scenario | ' + ' | '.join(f'{l}, clean' for l in labels) + ' | ' +
+              ' | '.join(f'{l}, noisy' for l in labels) + ' |', '|' + '---|' * (1 + 2 * len(labels))]
+    for n in names:
+        if 'free' not in metrics[n]['clean'][controllers[0]]:
+            continue
+        cells = [f'{fmt(metrics[n][v][c]["free"]["force_rms"])} / {fmt(metrics[n][v][c]["free"]["force_p95"])} / '
+                 f'{fmt(metrics[n][v][c]["free"]["force_max"])} N' for v in ['clean', 'noisy'] for c in controllers]
+        lines.append(f'| {n} | ' + ' | '.join(cells) + ' |')
+
+    if 'hold_steps' in metrics:
+        lines += ['', '## At rest (hold_steps, first 3 s): bias and noise of the force', '',
+                  '| | ' + ' | '.join(labels) + ' |', '|' + '---|' * (1 + len(labels))]
+    for v in ['clean', 'noisy'] if 'hold_steps' in metrics else []:
+        rest = [metrics['hold_steps'][v][c]['rest'] for c in controllers]
+        lines.append(f'| {v} | ' + ' | '.join(f'bias {fmt(r["force_bias"], 3)} N, std {fmt(r["force_noise"], 3)} N'
+                                              for r in rest) + ' |')
+
+    lines += ['', '## Bandwidth against noise (hold_steps)', '',
+              'Rise time from the clean replay, noise from the noisy one, for a sweep of each estimator\'s tuning.', '',
+              '| family | tuning | rise time | force noise std |', '|---|---|---|---|']
+    for family, points in sweep.items():
+        for p in points:
+            lines.append(f'| {family} | {p["label"]} | {fmt(p["rise_ms"], 1)} ms | {fmt(p["force_noise"], 3)} N |')
+
+    lines += ['', '## Compute (replay, one update including the dynamics, all scenarios)', '',
+              '| | median | p95 | p99 |', '|---|---|---|---|']
+    for c, label in zip(controllers, labels):
+        lines.append(f'| {label} | {fmt(compute[c]["median"], 1)} us | {fmt(compute[c]["p95"], 1)} us | '
+                     f'{fmt(compute[c]["p99"], 1)} us |')
+    lines += ['', '## Live controllers against the clean replay', '',
+              'RMS and largest force difference after the first second. The replay fills the joint samples the '
+              'realtime publisher dropped by linear interpolation, so it differs from the live controllers around '
+              'them; elsewhere the two match.', '',
+              '| scenario | filled samples | ' + ' | '.join(f'{l}: RMS / max' for l in labels) + ' |',
+              '|' + '---|' * (2 + len(labels))]
+    for n in names:
+        first = live[n][controllers[0]]
+        cells = [f'{live[n][c]["rms_force_difference"]:.1e} / {live[n][c]["max_force_difference"]:.1e} N'
+                 for c in controllers]
+        lines.append(f'| {n} | {first["filled_samples"]} of {first["samples"]} | ' + ' | '.join(cells) + ' |')
+    lines += ['', '## Ground truth', '',
+              'MuJoCo reports the wrench it applied for most sim steps; between them, the truth is the commanded '
+              'wrench delayed by the lag that matches the reported samples best.', '',
+              '| scenario | lag | reported samples matching the delayed command | samples with a reported truth |',
+              '|---|---|---|---|']
+    for n in names:
+        lines.append(f'| {n} | {truth[n]["lag_ms"]:.0f} ms | {100 * truth[n]["lag_match"]:.2f} % | '
+                     f'{100 * truth[n]["reported_fraction"]:.1f} % |')
+    Path(path).write_text('\n'.join(lines) + '\n')
+
+
+# --------------------------------------------------------------------------------------------------------- main
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--data', type=Path, default=HERE / 'data')
+    parser.add_argument('--out', type=Path, default=HERE / 'results')
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    params = args.data / 'ur5_estimators.yaml'
+    controllers = [(c, e) for c, e, _, _ in ESTIMATORS]
+    names = [n for n in scenarios.SCENARIOS if (args.data / n / 'scenario.json').exists()]
+    urdf = yaml.safe_load(params.read_text())['bench_momentum_observer']['ros__parameters']['urdfFile']
+
+    metrics, runs, live, truth = {}, {}, {}, {}
+    compute = {c: [] for c, _ in controllers}
+    for seed, n in enumerate(names):
+        s = Scenario(args.data / n, urdf)
+        filled = fill_gaps(s.dir / 'joint_states.csv', s.dir / 'joint_states_filled.csv')
+        add_noise(s.dir / 'joint_states_filled.csv', s.dir / 'joint_states_noisy.csv', seed)
+        runs[n] = dict(
+            scenario=s, clean=replay(params, s.dir / 'joint_states_filled.csv', s.dir / 'replay_clean', controllers),
+            noisy=replay(params, s.dir / 'joint_states_noisy.csv', s.dir / 'replay_noisy', controllers))
+        metrics[n] = {v: {c: score(s, runs[n][v][c]) for c, _ in controllers} for v in ['clean', 'noisy']}
+        t = s.estimate(runs[n]['clean'][controllers[0][0]])[0]
+        t = t[(t >= 0.0) & (t < s.end)]
+        i = np.clip(np.searchsorted(s.truth_t, t - 1.0e-7), 0, len(s.truth_t) - 1)
+        truth[n] = dict(lag_ms=1e3 * s.lag, lag_match=s.lag_match,
+                        reported_fraction=float(np.mean(np.abs(s.truth_t[i] - t) < 1.0e-7)))
+        live[n] = {}
+        for c, _ in controllers:
+            compute[c].append(runs[n]['clean'][c]['update_us'])
+            t_live, w_live = s.live(c)
+            r = runs[n]['clean'][c]
+            t_replay, w_replay = s.estimate(r)
+            common, i_live, i_replay = np.intersect1d(np.round(t_live, 6), np.round(t_replay, 6), return_indices=True)
+            m = common > t_replay[0] + 1.0
+            difference = np.linalg.norm(w_live[i_live][m][:, FORCE] - w_replay[i_replay][m][:, FORCE], axis=1)
+            live[n][c] = dict(max_force_difference=float(difference.max()) if len(difference) else float('nan'),
+                              rms_force_difference=float(np.sqrt(np.mean(difference ** 2))) if len(difference)
+                              else float('nan'), filled_samples=filled, samples=len(r['t']))
+        print(n, {c: round(metrics[n]['clean'][c]['force_rmse'], 3) for c, _ in controllers}, flush=True)
+
+    compute = {c: dict(median=float(np.median(np.concatenate(v))), p95=float(np.percentile(np.concatenate(v), 95)),
+                       p99=float(np.percentile(np.concatenate(v), 99))) for c, v in compute.items()}
+
+    sweep = {}
+    if 'hold_steps' in names:
+        s = runs['hold_steps']['scenario']
+        families = sweep_params(params, args.data / 'sweep_estimators.yaml')
+        everything = [(name, estimator) for points in families.values() for name, estimator, _ in points]
+        clean = replay(args.data / 'sweep_estimators.yaml', s.dir / 'joint_states_filled.csv', s.dir / 'sweep_clean',
+                       everything)
+        noisy = replay(args.data / 'sweep_estimators.yaml', s.dir / 'joint_states_noisy.csv', s.dir / 'sweep_noisy',
+                       everything)
+        for family, points in families.items():
+            sweep[family] = []
+            for name, _, value in points:
+                first = score(s, clean[name])['steps'][0]
+                label = f'S_d {value:g}' if 'noise model' in family else f'{value:g} rad/s'
+                sweep[family].append(dict(label=label, rise_ms=first['rise_ms'],
+                                          force_noise=score(s, noisy[name])['rest']['force_noise']))
+
+    (args.out / 'metrics.json').write_text(json.dumps(dict(metrics=metrics, sweep=sweep, compute=compute, live=live,
+                                                           truth=truth, noise=NOISE), indent=1))
+    write_results(metrics, sweep, compute, live, truth, names, args.out / 'results.md')
+
+    clean = {n: runs[n]['clean'] for n in names}
+    if 'hold_steps' in names:
+        figure_steps(runs['hold_steps']['scenario'], clean['hold_steps'], args.out / 'hold_steps.png')
+    if 'hold_ramp' in names and 'hold_pulses' in names:
+        figure_ramp_pulses(runs['hold_ramp']['scenario'], clean['hold_ramp'], runs['hold_pulses']['scenario'],
+                           clean['hold_pulses'], args.out / 'hold_ramp_pulses.png')
+    if 'hold_sines' in names:
+        figure_sines(runs['hold_sines']['scenario'], clean['hold_sines'],
+                     {c: metrics['hold_sines']['clean'][c] for c, _ in controllers}, args.out / 'hold_sines.png')
+    free = [(runs[n]['scenario'], clean[n], (0.0, runs[n]['scenario'].end), [None]) for n in
+            ['slow_free', 'fast_free', 'reversal_free'] if n in names]
+    if free:
+        figure_motion(free, args.out / 'free_motion.png', 'Free-space motion: the force read with no contact')
+    moving = [(runs[n]['scenario'], clean[n], (2.0, runs[n]['scenario'].end), components) for n, components in
+              [('slow_steps', [0, 1, 2, 5]), ('fast_sines', [0])] if n in names]
+    if moving:
+        figure_motion(moving, args.out / 'motion_interaction.png', 'Wrench at the tool while the arm moves')
+    if sweep:
+        figure_tradeoff(sweep, args.out / 'bandwidth_noise.png')
+    figure_rmse(metrics, names, args.out / 'rmse.png')
+    print('results in', args.out)
+
+
+if __name__ == '__main__':
+    main()

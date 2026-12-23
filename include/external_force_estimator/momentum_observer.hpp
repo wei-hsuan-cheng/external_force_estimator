@@ -4,11 +4,12 @@
 #define EXTERNAL_FORCE_ESTIMATOR__MOMENTUM_OBSERVER_HPP_
 
 #include <Eigen/Core>
-#include <pinocchio/multibody/data.hpp>
 #include <pinocchio/multibody/model.hpp>
 
 #include "external_force_estimator/external_wrench_estimate.hpp"
 #include "external_force_estimator/joint_friction.hpp"
+#include "external_force_estimator/momentum_dynamics.hpp"
+#include "external_force_estimator/wrench_projection.hpp"
 
 namespace external_force_estimator
 {
@@ -56,31 +57,15 @@ public:
 
 private:
   void validateSettings() const;
-  void validateSample(
-    const Eigen::VectorXd & q,
-    const Eigen::VectorXd & v,
-    const Eigen::VectorXd & measuredTorque) const;
-  void updateModelTerms(const Eigen::VectorXd & q);
-  void updateWrenchEstimate();
 
-  pinocchio::Model model_;
-  pinocchio::Data data_;
-  pinocchio::FrameIndex end_effector_frame_id_;
-  JointFriction friction_;
-  bool friction_active_{false};
   MomentumObserverSettings settings_;
+  MomentumDynamics dynamics_;
+  WrenchProjection projection_;
 
   bool initialized_{false};
-  Eigen::VectorXd filtered_velocity_;
-  Eigen::VectorXd generalized_momentum_;
-  Eigen::VectorXd beta_;
   Eigen::VectorXd integral_state_;
   Eigen::VectorXd residual_;
   Eigen::VectorXd previous_integrand_;
-  Eigen::VectorXd inverse_torque_variance_;
-  Eigen::VectorXd predicted_residual_;
-  Eigen::Matrix<double, 6, Eigen::Dynamic> ee_jacobian_;
-  Eigen::Matrix<double, 6, Eigen::Dynamic> weighted_jacobian_;
   ExternalWrenchEstimate estimate_;
 };
 

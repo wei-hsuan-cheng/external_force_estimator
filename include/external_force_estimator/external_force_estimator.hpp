@@ -51,6 +51,9 @@ public:
   virtual const ExternalWrenchEstimate & update(
     const Eigen::VectorXd & q, const Eigen::VectorXd & v, const Eigen::VectorXd & tau, double dt) = 0;
 
+  /// Whether the estimate carries standard deviations (external_joint_torque_std, wrench_std) and an innovation.
+  virtual bool providesCovariance() const { return false; }
+
   const EstimatorCommonSettings & settings() const { return settings_; }
 
   /// Log name, e.g. "momentum_observer".

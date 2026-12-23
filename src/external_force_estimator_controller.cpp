@@ -64,7 +64,11 @@ controller_interface::CallbackReturn ExternalForceEstimatorController::on_config
   tau_ = Eigen::VectorXd::Zero(n);
   estimate_ = ExternalWrenchEstimate{};
   estimate_.external_joint_torque = Eigen::VectorXd::Zero(n);
-  exported_values_.assign(estimate_interfaces::names(se.joint_names).size(), 0.0);
+  if (estimator_->providesCovariance()) {
+    estimate_.external_joint_torque_std = Eigen::VectorXd::Zero(n);
+  }
+  exported_values_.assign(
+    estimate_interfaces::names(se.joint_names, estimator_->providesCovariance()).size(), 0.0);
 
   rt_wrench_publisher_.reset();
   wrench_publisher_.reset();
@@ -87,7 +91,9 @@ std::vector<hardware_interface::StateInterface::SharedPtr>
 ExternalForceEstimatorController::on_export_state_interfaces_list()
 {
   exported_interfaces_.clear();
-  for (const auto & name : estimate_interfaces::names(estimator_->settings().joint_names)) {
+  for (const auto & name :
+    estimate_interfaces::names(estimator_->settings().joint_names, estimator_->providesCovariance()))
+  {
     hardware_interface::InterfaceInfo info;
     info.name = name;
     info.data_type = "double";
@@ -188,7 +194,7 @@ controller_interface::return_type ExternalForceEstimatorController::update_and_w
 
 void ExternalForceEstimatorController::write_exported_interfaces()
 {
-  estimate_interfaces::pack(estimate_, exported_values_);
+  estimate_interfaces::pack(estimate_, exported_values_, estimator_->providesCovariance());
   for (std::size_t i = 0; i < exported_interfaces_.size(); ++i) {
     (void)exported_interfaces_[i]->set_value(exported_values_[i]);
   }
@@ -222,3 +228,5 @@ void ExternalForceEstimatorController::publish_wrench(const rclcpp::Time & time,
 
 PLUGINLIB_EXPORT_CLASS(
   external_force_estimator::MomentumObserverController, controller_interface::ChainableControllerInterface)
+PLUGINLIB_EXPORT_CLASS(
+  external_force_estimator::MomentumDkfController, controller_interface::ChainableControllerInterface)

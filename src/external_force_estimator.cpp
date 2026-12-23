@@ -4,6 +4,7 @@
 
 #include <stdexcept>
 
+#include "external_force_estimator/momentum_dkf_estimator.hpp"
 #include "external_force_estimator/momentum_observer_estimator.hpp"
 
 namespace external_force_estimator
@@ -13,6 +14,9 @@ std::unique_ptr<ExternalForceEstimator> makeExternalForceEstimator(const std::st
 {
   if (name == "momentum_observer") {
     return std::make_unique<MomentumObserverEstimator>();
+  }
+  if (name == "momentum_dkf") {
+    return std::make_unique<MomentumDkfEstimator>();
   }
   throw std::invalid_argument("Unknown external force estimator '" + name + "'.");
 }
