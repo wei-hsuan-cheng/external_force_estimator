@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>external_force_estimator</name>
+  <version>0.1.0</version>
+  <description>External force estimators as ros2_control controllers, starting with a generalized momentum observer of the end-effector wrench of a fixed-base arm.</description>
+  <maintainer email="125959912+wei-hsuan-cheng@users.noreply.github.com">Wei-Hsuan Cheng</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>controller_interface</depend>
+  <depend>eigen</depend>
+  <depend>generate_parameter_library</depend>
+  <depend>geometry_msgs</depend>
+  <depend>hardware_interface</depend>
+  <depend>pinocchio</depend>
+  <depend>pluginlib</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>realtime_tools</depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+    <controller_interface plugin="${prefix}/external_force_estimator_plugin.xml"/>
+  </export>
+</package>

@@ -1,0 +1,126 @@
+momentum_observer:
+  # Parameters of the MomentumObserver controller: a generalized momentum observer of the external joint torque of a
+  # fixed-base arm, and the end-effector wrench that explains it (docs/momentum_observer.md). Declared at the root of
+  # the controller's node. Per-joint arrays follow jointNames.
+  urdfFile: {
+    type: string,
+    default_value: "",
+    description: "Fixed-base robot URDF; the same file the controller of the arm is built from.",
+    validation: { not_empty<>: [] }
+  }
+  jointNames: {
+    type: string_array,
+    default_value: [],
+    description: "Joints whose position, velocity and effort the observer reads, by name. Matched to the URDF by name, so the order here is free. Every other URDF joint is locked at zero. Each joint must have one degree of freedom.",
+    validation: { not_empty<>: [], unique<>: [] }
+  }
+  endEffectorFrame: {
+    type: string,
+    default_value: "",
+    description: "URDF frame the estimated wrench acts at and is expressed in (Pinocchio LOCAL). Also the frame_id of the published wrench.",
+    validation: { not_empty<>: [] }
+  }
+  armature: {
+    type: double_array,
+    default_value: [],
+    description: "Reflected inertia of each joint [kg m^2], added on the joint diagonal of the mass matrix. Empty = none."
+  }
+  jointFriction:
+    coulombEpsilon: {
+      type: double,
+      default_value: 0.01,
+      description: "Coulomb transition width [rad/s] of tanh(v / coulombEpsilon).",
+      validation: { gt: [0.0] }
+    }
+    fc: {
+      type: double_array,
+      default_value: [],
+      description: "Coulomb friction [N m]. Empty = zero. The effort state is the motor torque, so the friction it overcomes is subtracted before the observer: tau_f = (fc + kc |g(q)|) tanh(v / eps) + fv v + as exp(-(v / vs)^2) tanh(v / eps)."
+    }
+    fv: {
+      type: double_array,
+      default_value: [],
+      description: "Viscous friction [N m / (rad/s)]. Empty = zero."
+    }
+    kc: {
+      type: double_array,
+      default_value: [],
+      description: "Load-dependent Coulomb coefficient [-], on the gravity torque |g(q)|. Empty = zero."
+    }
+    as: {
+      type: double_array,
+      default_value: [],
+      description: "Stribeck amplitude [N m]. Empty = zero."
+    }
+    vs: {
+      type: double_array,
+      default_value: [],
+      description: "Stribeck velocity [rad/s], > 0. Empty = 0.2 for every joint."
+    }
+  observerGains: {
+    type: double_array,
+    default_value: [],
+    description: "Observer gain of each joint [1/s], > 0: the bandwidth of the external torque estimate. Empty = 20 for every joint."
+  }
+  velocityFilterCutoffHz: {
+    type: double,
+    default_value: 20.0,
+    description: "First-order low-pass cutoff of the joint velocity the momentum and Coriolis terms use [Hz].",
+    validation: { gt: [0.0] }
+  }
+  torqueBias: {
+    type: double_array,
+    default_value: [],
+    description: "Effort-state bias subtracted before the observer update [N m]. Empty = zero."
+  }
+  jointTorqueStdDev: {
+    type: double_array,
+    default_value: [],
+    description: "Torque standard deviation of each joint [N m], > 0, the weights of the wrench least squares. Empty = 1 for every joint."
+  }
+  dampingMin: {
+    type: double,
+    default_value: 0.01,
+    description: "Damping of the wrench least squares away from singular configurations.",
+    validation: { gt: [0.0] }
+  }
+  dampingHigh: {
+    type: double,
+    default_value: 0.5,
+    description: "Damping of the wrench least squares near singular configurations; at least dampingMin.",
+    validation: { gt: [0.0] }
+  }
+  sigmaMinThreshold: {
+    type: double,
+    default_value: 0.03,
+    description: "Smallest end-effector Jacobian singular value below which dampingHigh is used.",
+    validation: { gt: [0.0] }
+  }
+  relativeProjectionErrorThreshold: {
+    type: double,
+    default_value: 0.3,
+    description: "Largest fraction of the external torque a single end-effector wrench may leave unexplained; above it the estimate is invalid.",
+    validation: { gt_eq: [0.0] }
+  }
+  publish: {
+    type: bool,
+    default_value: true,
+    description: "Publish the valid wrench estimates as geometry_msgs/WrenchStamped."
+  }
+  topic: {
+    type: string,
+    default_value: "/estimated_ee_wrench",
+    description: "Topic of the published wrench."
+  }
+  publishRate: {
+    type: double,
+    default_value: 100.0,
+    description: "Largest publication rate of the wrench [Hz]. The exported state interfaces update every tick.",
+    validation: { gt: [0.0] }
+  }
+  statusLogPeriod: {
+    type: double,
+    default_value: 2.0,
+    description: "Throttle period of the invalid-estimate warnings [s].",
+    validation: { gt: [0.0] }
+  }

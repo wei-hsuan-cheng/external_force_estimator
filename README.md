@@ -1,0 +1,102 @@
+# External Force Estimator
+
+ROS 2 Jazzy `ros2_control` estimators of the external forces on a robot, from its joint states alone.
+Each estimator is a standalone controller: it claims joint states and no command, so it runs next to whatever controls the robot, and no controller has to compile it.
+
+
+## Estimators
+
+| Plugin | Model | Estimate |
+| --- | --- | --- |
+| `external_force_estimator/MomentumObserverController` | Generalized momentum observer of a fixed-base arm, with reflected inertia and joint friction | External joint torque, and the end-effector wrench that explains it (damped weighted least squares) |
+
+The package depends on Pinocchio and ros2_control only, and reads the robot URDF at runtime.
+The math is in [docs/momentum_observer.md](docs/momentum_observer.md).
+
+
+## Build
+
+In a ROS 2 Jazzy workspace:
+
+```bash
+mkdir -p ~/estimator_ws/src
+cd ~/estimator_ws
+git clone https://github.com/wei-hsuan-cheng/external_force_estimator.git src/external_force_estimator
+source /opt/ros/jazzy/setup.bash
+rosdep install --from-paths src --ignore-src -r -y
+colcon build --symlink-install --packages-up-to external_force_estimator --cmake-args -DCMAKE_BUILD_TYPE=Release
+source install/setup.bash
+```
+
+Tests: build with `-DBUILD_TESTING=ON`, then `colcon test --packages-select external_force_estimator` and `colcon test-result --verbose`.
+
+
+## Controller Configuration
+
+Register the controller with the controller manager and give it its parameters, for example for a UR5:
+
+```yaml
+controller_manager:
+  ros__parameters:
+    update_rate: 1000
+    momentum_observer:
+      type: external_force_estimator/MomentumObserverController
+
+momentum_observer:
+  ros__parameters:
+    update_rate: 1000
+    urdfFile: /path/to/ur5.urdf
+    jointNames: [shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+    endEffectorFrame: tool0
+    armature: [0.04, 0.003, 0.023, 0.024, 0.021, 0.022]  # reflected inertia [kg m^2]
+    jointFriction:
+      fc: [0.055, 0.055, 0.055, 0.055, 0.055, 0.055]  # Coulomb [N m]
+      fv: [0.18, 0.20, 0.18, 0.18, 0.18, 0.18]        # viscous [N m/(rad/s)]
+    observerGains: [100.0, 100.0, 100.0, 100.0, 100.0, 100.0]
+    velocityFilterCutoffHz: 100.0
+    topic: /estimated_ee_wrench
+    publishRate: 50.0
+```
+
+The parameter schema, with every default and unit, is [config/momentum_observer_parameter.yaml](config/momentum_observer_parameter.yaml).
+It is a build-time schema for `generate_parameter_library`, not a runtime configuration.
+Every joint in `jointNames` needs `position`, `velocity` and `effort` state interfaces; the order of `jointNames` is free, and every per-joint array follows it.
+URDF joints that are not listed are locked at zero.
+
+The effort state is taken as the motor torque.
+The observer therefore subtracts the torque that overcomes the joint friction, and the reflected inertia belongs in `armature`: both should be the values of the dynamics model of the arm's controller.
+Torque-sensor bias goes in `torqueBias`.
+
+The estimator restarts from the measured state at each activation: the estimate starts at zero and reaches the external torque of each joint with the time constant `1 / observerGains`.
+
+
+## Outputs
+
+The valid estimates are published as `geometry_msgs/WrenchStamped` on `topic`, in `endEffectorFrame` (`frame_id`), at up to `publishRate`.
+The wrench is the force and torque at the frame's origin, in the frame's axes (Pinocchio `LOCAL`).
+
+Every update also writes these state interfaces, as `<controller name>/<interface>`, so another controller can claim them:
+
+| Interface | Meaning |
+| --- | --- |
+| `wrench.force.{x,y,z}`, `wrench.torque.{x,y,z}` | the end-effector wrench [N, N m] |
+| `valid` | 1 if the wrench explains the external torque, else 0 |
+| `diagnostics.residual_norm` | norm of the external joint torque [N m] |
+| `diagnostics.jacobian_sigma_min`, `diagnostics.jacobian_condition_number` | conditioning of the end-effector Jacobian |
+| `diagnostics.projection_error`, `diagnostics.relative_projection_error` | what the wrench leaves unexplained, absolute [N m] and relative |
+| `external_torque.<joint>` | external torque on each joint of `jointNames` [N m] |
+
+The estimate is invalid when the Jacobian is singular or when more than `relativeProjectionErrorThreshold` of the external torque is not a wrench at the end effector, for example a contact on the forearm.
+The external joint torque stays meaningful in that case.
+
+
+## Adding an Estimator
+
+Each estimator is a controller class of its own; which one runs is decided by which controller is loaded, not by a parameter.
+
+1. Implement `ExternalForceEstimator` ([external_force_estimator.hpp](include/external_force_estimator/external_force_estimator.hpp)): `configure()` declares and reads the estimator's own parameters and fills the common settings, then `reset()` and `update()` give an `ExternalWrenchEstimate`.
+2. Give it a parameter schema in `config/`, and its `generate_parameter_library` target in [CMakeLists.txt](CMakeLists.txt).
+3. Return it by name from `makeExternalForceEstimator()` ([external_force_estimator.cpp](src/external_force_estimator.cpp)).
+4. Add a controller class that passes that name to `ExternalForceEstimatorController` ([external_force_estimator_controller.hpp](include/external_force_estimator/external_force_estimator_controller.hpp)), export it with `PLUGINLIB_EXPORT_CLASS`, and register it in [external_force_estimator_plugin.xml](external_force_estimator_plugin.xml).
+
+The controller base reads the joints, exports the state interfaces and publishes the wrench for every estimator.

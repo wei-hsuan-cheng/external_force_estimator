@@ -1,0 +1,7 @@
+<library path="external_force_estimator">
+  <class name="external_force_estimator/MomentumObserverController"
+         type="external_force_estimator::MomentumObserverController"
+         base_class_type="controller_interface::ChainableControllerInterface">
+    <description>Generalized momentum observer of the external joint torque, and the end-effector wrench that explains it.</description>
+  </class>
+</library>
