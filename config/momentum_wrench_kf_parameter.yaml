@@ -87,6 +87,30 @@ momentum_wrench_kf:
     description: "Standard deviation of each torque component at activation [N m]; the estimate starts at zero.",
     validation: { gt: [0.0] }
   }
+  multipleModel:
+    enabled: {
+      type: bool,
+      default_value: false,
+      description: "Run the filter as an interacting multiple model (docs/math/06_multiple_model.md): a hold model, the random walk of forceProcessNoise and torqueProcessNoise, and a step model whose wrench prior has the same bandwidth stepBandwidth along every joint direction. The models are weighed by the likelihood of the measured momentum each step. False = the hold model alone."
+    }
+    stepBandwidth: {
+      type: double,
+      default_value: 100.0,
+      description: "Bandwidth of the step model [rad/s]: its wrench spectral density is stepBandwidth^4 h (J_W R^-1 J_W^T + delta I)^-1, the momentum noise R mapped to the wrench with a small delta set by sigmaMinThreshold, so that it responds as a second-order Butterworth low-pass of this natural frequency along every joint direction, with no transient on the other axes.",
+      validation: { gt: [0.0] }
+    }
+    stepMeanDuration: {
+      type: double,
+      default_value: 0.05,
+      description: "Mean time the step model stays active once a change starts [s].",
+      validation: { gt: [0.0] }
+    }
+    holdMeanDuration: {
+      type: double,
+      default_value: 1.0,
+      description: "Mean time between wrench changes [s]: the hold model's mean duration.",
+      validation: { gt: [0.0] }
+    }
   momentumMeasurementStdDev: {
     type: double_array,
     default_value: [],

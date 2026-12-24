@@ -24,6 +24,7 @@ struct ExternalWrenchEstimate
   Eigen::VectorXd external_joint_torque_std;                                  //!< [N m], one entry per joint
   Eigen::Matrix<double, 6, 1> wrench_std{Eigen::Matrix<double, 6, 1>::Zero()};  //!< [N; N m] in the EE frame
   double normalized_innovation_squared{0.0};  //!< e^T S^-1 e of the last update; chi-square with nv dof if consistent
+  double step_probability{0.0};  //!< probability of the step model of a multiple-model filter; 0 for one model
 };
 
 }  // namespace external_force_estimator

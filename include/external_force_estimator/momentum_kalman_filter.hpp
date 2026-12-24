@@ -37,6 +37,15 @@ public:
   void reset(const Eigen::VectorXd & p, const Eigen::MatrixXd & R);
 
   /**
+   * Replaces the disturbance spectral density, diag(disturbance_process_noise) at construction, by a full symmetric
+   * positive semidefinite S_d (m x m) for the next steps: a prior that depends on the configuration.
+   */
+  void setDisturbanceProcessNoise(const Eigen::MatrixXd & Sd);
+
+  /// Overwrites the state [p; d] and its covariance (n + m), as the mixing of an interacting multiple model does.
+  void setState(const Eigen::VectorXd & z, const Eigen::MatrixXd & P);
+
+  /**
    * Predict over h seconds with the inputs u0, u1 and disturbance maps G0, G1 of the previous and current samples,
    * then correct with the current measured momentum p and its covariance R. Throws std::runtime_error when the
    * innovation covariance cannot be factored or the result is not finite.
@@ -51,9 +60,12 @@ public:
   auto momentum() const { return z_.head(n_); }
   auto disturbance() const { return z_.tail(m_); }
   auto disturbanceCovariance() const { return P_.bottomRightCorner(m_, m_); }
+  const Eigen::VectorXd & state() const { return z_; }
   const Eigen::MatrixXd & covariance() const { return P_; }
   /// e^T S^-1 e of the last correction.
   double normalizedInnovationSquared() const { return nis_; }
+  /// log N(e; 0, S) of the last correction: the likelihood of the measured momentum under this filter's model.
+  double logLikelihood() const { return log_likelihood_; }
 
 private:
   Eigen::Index n_;
@@ -62,6 +74,7 @@ private:
 
   Eigen::VectorXd z_;
   Eigen::MatrixXd P_;
+  Eigen::MatrixXd Sd_;  // m x m
   // Work space, sized once.
   Eigen::MatrixXd A_;
   Eigen::MatrixXd Q_;
@@ -75,6 +88,7 @@ private:
   Eigen::VectorXd e_;
   Eigen::LDLT<Eigen::MatrixXd> ldlt_;
   double nis_{0.0};
+  double log_likelihood_{0.0};
 };
 
 }  // namespace external_force_estimator

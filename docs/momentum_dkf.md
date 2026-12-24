@@ -2,7 +2,7 @@
 
 `MomentumDkfController` estimates the external joint torque of a fixed-base arm with a linear Kalman filter on the generalized momentum [1, 2, 3], and the end-effector wrench that explains it, with the standard deviation of both.
 It uses the same model, inputs and wrench projection as the [momentum observer](momentum_observer.md), and needs no joint acceleration either.
-The implementation is [momentum_dkf_estimator.cpp](../src/momentum_dkf_estimator.cpp) and [momentum_kalman_filter.cpp](../src/momentum_kalman_filter.cpp).
+The implementation is [momentum_dkf_estimator.cpp](../src/momentum_dkf_estimator.cpp) and [momentum_kalman_filter.cpp](../src/momentum_kalman_filter.cpp); the derivations are in [math/](math/README.md), part [3](math/03_momentum_dkf.md).
 
 
 ## Model
@@ -112,7 +112,7 @@ The schema is [config/momentum_dkf_parameter.yaml](../config/momentum_dkf_parame
 To match a momentum observer of gain $K_O$, keep $\sigma_p$, $\sigma_v = 0$ and $S_p = 0$, and set $S_d = K_O^4\,\sigma_p^2\,h$.
 To tune from measured noise instead, set $\sigma_v$ and $S_p$ to the sensor and model noise, and raise $S_d$ until the response is fast enough; the bandwidth then also depends on $M(q)$ and $S_p$, and the normalized innovation squared tells how well the noise model fits.
 
-Next to the interfaces of every estimator, the controller exports `wrench_std.force.{x,y,z}`, `wrench_std.torque.{x,y,z}`, `diagnostics.normalized_innovation_squared` and `external_torque_std.<joint>`.
+Next to the interfaces of every estimator, the controller exports `wrench_std.force.{x,y,z}`, `wrench_std.torque.{x,y,z}`, `diagnostics.normalized_innovation_squared`, `diagnostics.step_probability` (0 for the DKF) and `external_torque_std.<joint>`.
 
 
 ## References

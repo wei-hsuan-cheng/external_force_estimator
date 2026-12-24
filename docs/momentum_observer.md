@@ -2,7 +2,7 @@
 
 `MomentumObserverController` estimates the external joint torque of a fixed-base arm with a generalized momentum observer [1, 2], and the end-effector wrench that explains it by damped weighted least squares.
 It needs the joint positions, velocities and motor torques only, and no joint acceleration.
-The implementation is [momentum_observer.cpp](../src/momentum_observer.cpp).
+The implementation is [momentum_observer.cpp](../src/momentum_observer.cpp); the derivations are in [math/](math/README.md), parts [1](math/01_momentum_model.md) and [2](math/02_momentum_observer.md).
 
 
 ## Model

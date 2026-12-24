@@ -1,9 +1,10 @@
 # Estimators of the UR5 benchmark (benchmark/README.md), as controllers next to the inverse-dynamics MPC of
 # dynamics_mpc_controller. The runner fills in @URDF_FILE@ and loads them with the spawner; the replay reads the same
 # file. Model, armature and friction are those of the MPC (config/ur5/ros2_controllers.yaml of dynamics_mpc_controller),
-# so the estimators see the same model error against the MuJoCo plant. All are tuned to the same bandwidth:
-# 100 rad/s (16 Hz), the momentum observer by its gain, the DKF by (S_d / (R h))^(1/4) with R = 1e-6, h = 1 ms, and
-# the wrench KF by the DKF's prior mapped to the wrench at the home pose.
+# so the estimators see the same model error against the MuJoCo plant. bench_momentum_wrench_imm is the wrench KF run as
+# an interacting multiple model. Each is tuned by tune_ur5_estimators.py for the lowest wrench error and off-axis peak
+# under the benchmark's assumed sensor noise (results/tuning.md); the bandwidth sweep of analyze_ur5_benchmark.py
+# replays them at the matched 100 rad/s settings instead.
 
 bench_joint_state_broadcaster:
   ros__parameters:
@@ -27,8 +28,8 @@ bench_momentum_observer:
            0.05509270125428674, 0.05505003797180893, 0.05500060975614974]
       fv: [0.1798247352596907, 0.20271923643854167, 0.1791537671426482,
            0.17972699088839467, 0.1798186650960352, 0.1799913830389481]
-    observerGains: [100.0, 100.0, 100.0, 100.0, 100.0, 100.0]
-    velocityFilterCutoffHz: 100.0
+    observerGains: [25.13, 25.13, 25.13, 25.13, 25.13, 25.13]
+    velocityFilterCutoffHz: 31.97
     jointTorqueStdDev: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
     dampingMin: 0.01
     dampingHigh: 0.5
@@ -53,12 +54,12 @@ bench_momentum_dkf:
            0.05509270125428674, 0.05505003797180893, 0.05500060975614974]
       fv: [0.1798247352596907, 0.20271923643854167, 0.1791537671426482,
            0.17972699088839467, 0.1798186650960352, 0.1799913830389481]
-    momentumProcessNoise: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    disturbanceProcessNoise: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
-    momentumMeasurementStdDev: [1.0e-3, 1.0e-3, 1.0e-3, 1.0e-3, 1.0e-3, 1.0e-3]
-    velocityStdDev: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    momentumProcessNoise: [8.817e-5, 8.817e-5, 8.817e-5, 8.817e-5, 8.817e-5, 8.817e-5]
+    disturbanceProcessNoise: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1]  # the scale: the tuning sets the other noises against it
+    momentumMeasurementStdDev: [1.454e-3, 1.454e-3, 1.454e-3, 1.454e-3, 1.454e-3, 1.454e-3]
+    velocityStdDev: [3.995e-4, 3.995e-4, 3.995e-4, 3.995e-4, 3.995e-4, 3.995e-4]
     initialDisturbanceStdDev: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-    velocityFilterCutoffHz: 100.0
+    velocityFilterCutoffHz: 94.76
     jointTorqueStdDev: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
     dampingMin: 0.01
     dampingHigh: 0.5
@@ -83,15 +84,47 @@ bench_momentum_wrench_kf:
            0.05509270125428674, 0.05505003797180893, 0.05500060975614974]
       fv: [0.1798247352596907, 0.20271923643854167, 0.1791537671426482,
            0.17972699088839467, 0.1798186650960352, 0.1799913830389481]
-    # The DKF's joint-space prior at the home pose, S_F = S_d (J J^T)^-1, averaged over the force and the torque axes.
-    forceProcessNoise: 1.25
+    forceProcessNoise: 1.25  # the scale: the tuning sets the other noises against it
+    torqueProcessNoise: 2.829e-4
+    momentumProcessNoise: [7.774e-7, 7.774e-7, 7.774e-7, 7.774e-7, 7.774e-7, 7.774e-7]
+    momentumMeasurementStdDev: [4.945e-5, 4.945e-5, 4.945e-5, 4.945e-5, 4.945e-5, 4.945e-5]
+    velocityStdDev: [1.455e-3, 1.455e-3, 1.455e-3, 1.455e-3, 1.455e-3, 1.455e-3]
+    initialForceStdDev: 10.0
+    initialTorqueStdDev: 1.0
+    velocityFilterCutoffHz: 187.7
+    sigmaMinThreshold: 0.03
+    topic: /benchmark/momentum_wrench_kf/wrench
+    publishRate: 1000.0
+
+bench_momentum_wrench_imm:
+  ros__parameters:
+    type: external_force_estimator/MomentumWrenchKfController
+    update_rate: 1000
+    urdfFile: "@URDF_FILE@"
+    jointNames: [ur_arm_shoulder_pan_joint, ur_arm_shoulder_lift_joint, ur_arm_elbow_joint, ur_arm_wrist_1_joint,
+                 ur_arm_wrist_2_joint, ur_arm_wrist_3_joint]
+    endEffectorFrame: ur_arm_tool0
+    armature: [0.03950083713878627, 0.002921463723002393, 0.023427381507830303,
+               0.024324480624783443, 0.02146520111731761, 0.02186125833375814]
+    jointFriction:
+      coulombEpsilon: 0.01
+      fc: [0.05505176125942487, 0.05540323994663562, 0.05527094990209451,
+           0.05509270125428674, 0.05505003797180893, 0.05500060975614974]
+      fv: [0.1798247352596907, 0.20271923643854167, 0.1791537671426482,
+           0.17972699088839467, 0.1798186650960352, 0.1799913830389481]
+    forceProcessNoise: 1.25  # the scale: the tuning sets the other noises against it
     torqueProcessNoise: 0.13
     momentumProcessNoise: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    momentumMeasurementStdDev: [1.0e-3, 1.0e-3, 1.0e-3, 1.0e-3, 1.0e-3, 1.0e-3]
+    momentumMeasurementStdDev: [1.6e-2, 1.6e-2, 1.6e-2, 1.6e-2, 1.6e-2, 1.6e-2]
     velocityStdDev: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     initialForceStdDev: 10.0
     initialTorqueStdDev: 1.0
     velocityFilterCutoffHz: 100.0
+    multipleModel:
+      enabled: true
+      stepBandwidth: 150.0
+      stepMeanDuration: 0.05
+      holdMeanDuration: 1.0
     sigmaMinThreshold: 0.03
-    topic: /benchmark/momentum_wrench_kf/wrench
+    topic: /benchmark/momentum_wrench_imm/wrench
     publishRate: 1000.0

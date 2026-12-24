@@ -33,6 +33,7 @@ add_library(${PROJECT_NAME} SHARED
   src/momentum_dynamics.cpp
   src/wrench_projection.cpp
   src/momentum_kalman_filter.cpp
+  src/interacting_multiple_model.cpp
   src/model_order_estimator.cpp
   src/momentum_observer.cpp
   src/momentum_observer_estimator.cpp

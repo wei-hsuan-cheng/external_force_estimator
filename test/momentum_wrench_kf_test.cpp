@@ -14,6 +14,7 @@
 #include <rclcpp_lifecycle/lifecycle_node.hpp>
 
 #include "external_force_estimator/external_force_estimator.hpp"
+#include "external_force_estimator/interacting_multiple_model.hpp"
 #include "external_force_estimator/joint_space_model.hpp"
 #include "arm_simulation.hpp"
 
@@ -217,4 +218,100 @@ TEST(MomentumWrenchKf, IsInvalidBelowTheSingularValueThreshold)
       EXPECT_LT(a.jacobian_sigma_min, 0.21);
     }
   }
+}
+
+TEST(InteractingMultipleModel, OfTwoEqualModelsIsTheirKalmanFilter)
+{
+  // Equal models mix to the same estimate, weigh the same, and keep the stationary probabilities.
+  efe::MomentumKalmanFilterSettings settings;
+  settings.momentum_process_noise = Eigen::Vector3d(1.0e-4, 2.0e-4, 0.0);
+  settings.disturbance_process_noise = Eigen::Vector2d(0.5, 2.0);
+  settings.initial_disturbance_std = Eigen::Vector2d(3.0, 1.0);
+  efe::MomentumKalmanFilter single(3, 2, settings);
+  std::vector<efe::MomentumKalmanFilter> models(2, efe::MomentumKalmanFilter(3, 2, settings));
+  efe::InteractingMultipleModel imm(std::move(models), Eigen::Vector2d(1.0, 0.05));
+
+  std::mt19937 rng(3);
+  std::normal_distribution<double> normal;
+  const Eigen::MatrixXd R = Eigen::Vector3d(1.0e-4, 2.0e-4, 3.0e-4).asDiagonal();
+  Eigen::MatrixXd G0 = Eigen::MatrixXd::Random(3, 2);
+  Eigen::VectorXd u0 = Eigen::VectorXd::Random(3);
+  Eigen::VectorXd p = Eigen::VectorXd::Zero(3);
+  single.reset(p, R);
+  imm.reset(p, R);
+  for (int k = 0; k < 500; ++k) {
+    const Eigen::MatrixXd G1 = G0 + 0.01 * Eigen::MatrixXd::Random(3, 2);
+    const Eigen::VectorXd u1 = u0 + 0.1 * Eigen::VectorXd::Random(3);
+    for (Eigen::Index j = 0; j < 3; ++j) {
+      p(j) += kDt * (u1(j) + G1.row(j).sum()) + 0.01 * normal(rng);
+    }
+    single.step(u0, u1, G0, G1, kDt, p, R);
+    imm.step(u0, u1, G0, G1, kDt, p, R);
+    ASSERT_LT((imm.state() - single.state()).norm(), 1.0e-9 * (1.0 + single.state().norm())) << "step " << k;
+    ASSERT_LT((imm.covariance() - single.covariance()).norm(), 1.0e-9 * single.covariance().norm()) << "step " << k;
+    ASSERT_NEAR(imm.probabilities()(1), 0.05 / 1.05, 1.0e-9);
+    G0 = G1;
+    u0 = u1;
+  }
+}
+
+TEST(MomentumWrenchKf, TheStepModelRemovesTheCrossAxisTransientOfATorqueStep)
+{
+  // A hold model with a slow torque prior lets the force states take a torque step at first. The step model, whose
+  // prior has the same bandwidth along every joint direction, takes over at the step and has no such transient; at
+  // rest the hold model is active.
+  const efe::JointSpaceModel arm(TEST_URDF, kArmJoints, std::vector<double>(6, kArmature));
+  const auto & model = arm.model();
+  const Wrench torque_step = (Wrench() << 0.0, 0.0, 0.0, 0.0, 0.0, 1.0).finished();
+  const auto samples = simulate(model, efe::JointFriction::none(6), worldWrench(model, [&](double t) {
+    return (t >= 1.0 ? torque_step : Wrench::Zero()).eval();
+  }, 0.0), 2.0);
+  const double sigma_v = 1.0e-3;
+  const std::vector<rclcpp::Parameter> hold = {
+    {"velocityFilterCutoffHz", 1.0e6}, {"velocityStdDev", std::vector<double>(6, sigma_v)},
+    {"momentumMeasurementStdDev", std::vector<double>(6, 1.0e-6)},
+    {"forceProcessNoise", 1.0e-3}, {"torqueProcessNoise", 1.0e-7}};  // about 70 and 16 rad/s on this arm
+  auto one = make("momentum_wrench_kf", "momentum_wrench_kf_one_model", hold);
+  auto extra = hold;
+  extra.insert(extra.end(), {{"multipleModel.enabled", true}, {"multipleModel.stepBandwidth", 150.0}});
+  auto imm = make("momentum_wrench_kf", "momentum_wrench_kf_two_models", extra);
+
+  std::mt19937 rng(7);
+  std::normal_distribution<double> normal;
+  double one_off_axis = 0.0;
+  double imm_off_axis = 0.0;
+  double rest_probability = 0.0;
+  int rest_count = 0;
+  double step_probability = 0.0;
+  double imm_settled = 0.0;
+  for (const auto & s : samples) {
+    Vector v = s.v;
+    for (Eigen::Index j = 0; j < v.size(); ++j) {
+      v(j) += sigma_v * normal(rng);
+    }
+    const auto & a = one->update(s.q, v, s.tau, kDt);
+    const auto & b = imm->update(s.q, v, s.tau, kDt);
+    // The force is zero throughout: its error, in the tool axes, is the transient on the other axes.
+    if (s.t >= 1.0 && s.t < 1.5) {
+      one_off_axis = std::max(one_off_axis, a.wrench.head<3>().norm());
+      imm_off_axis = std::max(imm_off_axis, b.wrench.head<3>().norm());
+    }
+    if (s.t >= 0.5 && s.t < 1.0) {
+      rest_probability += b.step_probability;
+      ++rest_count;
+    }
+    if (s.t >= 1.0 && s.t < 1.02) {
+      step_probability = std::max(step_probability, b.step_probability);
+    }
+    if (s.t >= 1.5) {
+      imm_settled = std::max(imm_settled, (b.wrench - toTool(model, s.q, torque_step)).norm());
+    }
+  }
+  rest_probability /= rest_count;
+  std::cout << "largest force at the torque step: one model " << one_off_axis << " N, two models " << imm_off_axis
+            << " N; step probability at rest " << rest_probability << ", after the step " << step_probability << "\n";
+  EXPECT_LT(imm_off_axis, 0.3 * one_off_axis);
+  EXPECT_LT(rest_probability, 0.1);
+  EXPECT_GT(step_probability, 0.5);
+  EXPECT_LT(imm_settled, 0.1);
 }

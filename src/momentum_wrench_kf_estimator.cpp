@@ -6,6 +6,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include <Eigen/Eigenvalues>
 
@@ -44,7 +45,17 @@ void MomentumWrenchKfEstimator::configure(const std::shared_ptr<rclcpp_lifecycle
     Eigen::Vector3d::Constant(p.initialTorqueStdDev);
 
   dynamics_ = std::make_unique<MomentumDynamics>(model_->model(), frame_id_, friction_, p.velocityFilterCutoffHz);
-  filter_ = std::make_unique<MomentumKalmanFilter>(n, 6, std::move(filter));
+  // The hold model alone, or the hold and the step models; the step model's prior is set before every step.
+  std::vector<MomentumKalmanFilter> models;
+  models.emplace_back(n, 6, filter);
+  Eigen::VectorXd mean_durations = Eigen::VectorXd::Constant(1, p.multipleModel.holdMeanDuration);
+  step_bandwidth_ = 0.0;
+  if (p.multipleModel.enabled) {
+    models.emplace_back(n, 6, filter);
+    mean_durations = Eigen::Vector2d(p.multipleModel.holdMeanDuration, p.multipleModel.stepMeanDuration);
+    step_bandwidth_ = p.multipleModel.stepBandwidth;
+  }
+  filter_ = std::make_unique<InteractingMultipleModel>(std::move(models), mean_durations);
 
   input_previous_ = Eigen::VectorXd::Zero(n);
   input_ = Eigen::VectorXd::Zero(n);
@@ -56,6 +67,10 @@ void MomentumWrenchKfEstimator::configure(const std::shared_ptr<rclcpp_lifecycle
   to_local_.setZero();
   wrench_covariance_.setZero();
   torque_covariance_map_ = Eigen::MatrixXd::Zero(n, 6);
+  measurement_ldlt_ = Eigen::LDLT<Eigen::MatrixXd>(n);
+  noise_weighted_map_ = Eigen::MatrixXd::Zero(n, 6);
+  wrench_information_.setZero();
+  step_noise_ = Eigen::MatrixXd::Zero(6, 6);
   model_estimate_ = ExternalWrenchEstimate{};
   model_estimate_.external_joint_torque = Eigen::VectorXd::Zero(n);
   model_estimate_.external_joint_torque_std = Eigen::VectorXd::Zero(n);
@@ -75,6 +90,27 @@ void MomentumWrenchKfEstimator::evaluate()
   velocity_covariance_map_.noalias() = M * velocity_variance_.asDiagonal();
   measurement_covariance_.noalias() = velocity_covariance_map_ * M.transpose();
   measurement_covariance_.diagonal() += momentum_variance_;
+}
+
+void MomentumWrenchKfEstimator::setStepPrior(double h)
+{
+  // The momentum noise R mapped to the wrench: the step model is a DKF of S_d = w^4 h R in wrench coordinates, the
+  // same bandwidth w along every joint direction (docs/math/06_multiple_model.md). delta caps the prior of the
+  // directions that move the joints less than sigmaMinThreshold, whose estimate is invalid anyway.
+  measurement_ldlt_.compute(measurement_covariance_);
+  if (measurement_ldlt_.info() != Eigen::Success) {
+    throw std::runtime_error("momentum_wrench_kf: the momentum covariance cannot be factored.");
+  }
+  noise_weighted_map_ = measurement_ldlt_.solve(map_);
+  wrench_information_.noalias() = map_.transpose() * noise_weighted_map_;
+  const double delta = sigma_min_threshold_ * sigma_min_threshold_ / measurement_covariance_.diagonal().maxCoeff();
+  wrench_information_.diagonal().array() += delta;
+  information_ldlt_.compute(wrench_information_);
+  const double w2 = step_bandwidth_ * step_bandwidth_;
+  step_noise_ = information_ldlt_.solve(Eigen::Matrix<double, 6, 6>::Identity()) * (w2 * w2 * h);
+  wrench_information_ = 0.5 * (step_noise_ + step_noise_.transpose());  // reused as scratch
+  step_noise_ = wrench_information_;
+  filter_->filter(1).setDisturbanceProcessNoise(step_noise_);
 }
 
 void MomentumWrenchKfEstimator::fillEstimate()
@@ -104,6 +140,7 @@ void MomentumWrenchKfEstimator::fillEstimate()
   model_estimate_.projection_error = 0.0;  // the wrench is the state: nothing to project
   model_estimate_.relative_projection_error = 0.0;
   model_estimate_.normalized_innovation_squared = filter_->normalizedInnovationSquared();
+  model_estimate_.step_probability = filter_->size() > 1 ? filter_->probabilities()(1) : 0.0;
   model_estimate_.valid = model_estimate_.wrench.allFinite() && sigma_min >= sigma_min_threshold_;
 }
 
@@ -141,6 +178,9 @@ const ExternalWrenchEstimate & MomentumWrenchKfEstimator::update(
   dynamics_->update(q_, v_, dt);
   input_ = tau_ - torque_bias_ - dynamics_->beta();
   evaluate();
+  if (filter_->size() > 1) {
+    setStepPrior(dt);
+  }
   filter_->step(input_previous_, input_, map_previous_, map_, dt, dynamics_->momentum(), measurement_covariance_);
   input_previous_ = input_;
   map_previous_ = map_;
