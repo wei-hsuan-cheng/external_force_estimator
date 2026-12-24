@@ -40,16 +40,18 @@ private:
   void evaluate();
   /// The wrench, external torque, their standard deviations and the diagnostics from the filter state.
   void fillEstimate();
-  /// The step model's wrench spectral density over a step of h seconds: w^4 h (J_W R^-1 J_W^T + delta I)^-1.
-  void setStepPrior(double h);
+  /// The priors of the step and ramp models over a step of h seconds, with W = J_W R^-1 J_W^T + delta I: the step
+  /// model's wrench spectral density w_s^4 h W^-1 and the ramp model's wrench-rate spectral density w_r^6 h W^-1.
+  void setModelPriors(double h);
 
   std::unique_ptr<MomentumDynamics> dynamics_;
-  std::unique_ptr<InteractingMultipleModel> filter_;  // one model, or the hold and the step models
+  std::unique_ptr<InteractingMultipleModel> filter_;  // the hold model; then the step and the ramp models
   Eigen::VectorXd torque_bias_;
   Eigen::VectorXd momentum_variance_;  // floor of R
   Eigen::VectorXd velocity_variance_;
   double sigma_min_threshold_{0.0};
   double step_bandwidth_{0.0};  // [rad/s]; 0 without the step model
+  double ramp_bandwidth_{0.0};  // [rad/s]; 0 without the ramp model
   bool initialized_{false};
 
   Eigen::VectorXd input_previous_;  // u = tau - bias - beta
@@ -67,6 +69,7 @@ private:
   Eigen::Matrix<double, 6, 6> wrench_information_;  // J_W R^-1 J_W^T + delta I
   Eigen::LDLT<Eigen::Matrix<double, 6, 6>> information_ldlt_;
   Eigen::MatrixXd step_noise_;                     // 6 x 6
+  Eigen::MatrixXd ramp_noise_;                     // 6 x 6
   ExternalWrenchEstimate model_estimate_;  // model order
 };
 

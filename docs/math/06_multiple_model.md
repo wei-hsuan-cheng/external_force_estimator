@@ -2,6 +2,7 @@
 
 A slow, quiet wrench Kalman filter ([part 4](04_momentum_wrench_kf.md)) holds a contact with little noise, but a step makes cross-axis transients ([part 4](04_momentum_wrench_kf.md#cross-axis-transients)), and a fast one is noisy.
 The multiple-model option (`multipleModel.enabled`) runs two wrench filters, a slow hold model and a fast step model with the same bandwidth along every joint direction, and weighs them by how well each predicts the momentum: the interacting multiple model (IMM) estimator [1], which behaves as a self-adjusting variable-bandwidth filter [3, 4].
+With `multipleModel.rampModel`, a third, ramp model also estimates the rate of the wrench, and follows ramps and slow sinusoids without the lag of the hold model ([Ramp Model](#ramp-model)).
 Implementation: [interacting_multiple_model.cpp](../../src/interacting_multiple_model.cpp) and [momentum_wrench_kf_estimator.cpp](../../src/momentum_wrench_kf_estimator.cpp); usage: [momentum_wrench_kf.md](../momentum_wrench_kf.md#multiple-model).
 
 ![Block diagram of the multiple-model wrench filter](../figures/multiple_model.svg)
@@ -18,8 +19,17 @@ S_F^{hold} = \begin{bmatrix} s_f I_3 & 0 \\ 0 & s_\tau I_3 \end{bmatrix}, \qquad
 $$
 
 with $\omega_s$ `stepBandwidth`, $\sigma_{th}$ `sigmaMinThreshold`, and $J_W$, $R$ of the current update: the step prior follows the configuration.
-The active model $m_k$ is a Markov chain that leaves model $i$ with the probability $h/\tau_i$ per update, $\tau_i$ the mean duration of the model (`holdMeanDuration`, `stepMeanDuration`).
+The active model $m_k$ is a Markov chain that leaves model $i$ with the probability $h/\tau_i$ per update, $\tau_i$ the mean duration of the model (`holdMeanDuration`, `stepMeanDuration`, `rampMeanDuration`).
 The hold model must be the slower of the two along every joint direction ([Switching](#switching)).
+
+The ramp model (`multipleModel.rampModel`) adds the wrench rate to the state, $z = [p; F; \dot F]$, with no random walk on $F$ and a white $\ddot F$ of density
+
+$$
+S_{\dot F}^{ramp}(q) = \omega_r^6\,h\left(J_W R^{-1} J_W^T + \delta I_6\right)^{-1}
+$$
+
+with $\omega_r$ `rampBandwidth`.
+With it, the hold and step models carry the same state with $\dot F$ held at zero, so that all filters share one state ([Mixing with the Ramp Model](#mixing-with-the-ramp-model)).
 
 
 ## Step-Model Prior
@@ -57,6 +67,46 @@ For $\delta = 0$ and a square $J_W$, $S_d = J_W^TS_F^{step}J_W = \omega_s^4hR$, 
 </details>
 
 
+## Ramp Model
+
+A random walk lags a ramp: the hold model of bandwidth $\omega$ trails $F = at$ by $\sqrt 2\,a/\omega$, and a slow sinusoid by about $\sqrt 2\,\omega_0/\omega$ of its amplitude, while the step model, faster and noisier, takes over in bursts.
+The ramp model is the constant-rate (Wiener-process acceleration) model of target tracking [13] applied to the wrench, and the disturbance model of the higher-order disturbance observer, which estimates a polynomial disturbance of its order without steady-state error [14]:
+
+$$
+\dot p = u + J_W^TF + w_p, \qquad \frac{d}{dt}F = \dot F, \qquad \frac{d}{dt}\dot F = w_r
+$$
+
+Over an update, with $G$ as in [part 4](04_momentum_wrench_kf.md#discretization-and-recursion) and $S_r = S_{\dot F}^{ramp}$,
+
+$$
+A = \begin{bmatrix} I_n & hG & \frac{h^2}{2}G \\ 0 & I_6 & hI_6 \\ 0 & 0 & I_6 \end{bmatrix}, \qquad Q = \begin{bmatrix} hS_p + \frac{h^5}{20}GS_rG^T & \frac{h^4}{8}GS_r & \frac{h^3}{6}GS_r \\ \frac{h^4}{8}S_rG^T & \frac{h^3}{3}S_r & \frac{h^2}{2}S_r \\ \frac{h^3}{6}S_rG^T & \frac{h^2}{2}S_r & hS_r \end{bmatrix}
+$$
+
+exact for a constant $G$ and $u$ over the period.
+At a fixed configuration with $S_p = 0$ and $\delta = 0$, the ramp model is, along every joint direction, the third-order Butterworth low-pass
+
+$$
+\frac{\hat F}{F} = \frac{2\omega_r^2s + \omega_r^3}{s^3 + 2\omega_r s^2 + 2\omega_r^2 s + \omega_r^3}
+$$
+
+with no error on a ramp, the error $4b/\omega_r^2$ on a parabola $F = bt^2$, and about $2\,(\omega_0/\omega_r)^2$ of the amplitude on a sinusoid of frequency $\omega_0 \ll \omega_r$, against $\sqrt 2\,\omega_0/\omega$ for a random walk of bandwidth $\omega$.
+$\delta$ lowers the bandwidth of a joint direction of singular value $\sigma_i$ to $\omega_r\left(\sigma_i^2/(\sigma_i^2 + \delta)\right)^{1/6}$, as for the step model.
+At activation $\dot F = 0$, with $\omega_r$ times the standard deviations of $F$.
+
+<details>
+<summary>Derivation</summary>
+
+The rate noise reaches $\dot F$, $F$ and $p$ through $I$, $tI$ and $\frac{t^2}{2}G$ over the time $t$ left in the update, so the blocks of $Q$ are $\int_0^h$ of their products with $S_r$: for example $\int_0^h \frac{t^2}{2}G\,S_r\,\frac{t^2}{2}G^T dt = \frac{h^5}{20}GS_rG^T$ and $\int_0^h t\,S_r\,dt = \frac{h^2}{2}S_r$.
+In the whitened coordinates of [part 3](03_momentum_dkf.md#anisotropic-noise-models), each joint direction is the scalar chain from $w_r$ to $p$ through three integrators, measured with the noise density $h$ and driven by the density $\lambda_i = \omega_r^6h\,\sigma_i^2/(\sigma_i^2 + \delta)$, the eigenvalue of the step-model derivation with $\omega_r^6$ in place of $\omega_s^4$.
+By the symmetric root locus, the poles of the steady-state filter are the left-half-plane roots of $1 + (\lambda_i/h)\,G(-s)G(s) = 0$ with $G(s) = 1/s^3$, that is of $s^6 = \lambda_i/h = \omega^6$: $s = -\omega$ and $s = \omega e^{\pm j2\pi/3}$, so $\Delta = (s + \omega)(s^2 + \omega s + \omega^2) = s^3 + 2\omega s^2 + 2\omega^2 s + \omega^3$.
+The filter $\dot{\hat p} = \hat F + k_1e$, $\dot{\hat F} = \hat{\dot F} + k_2e$, $\dot{\hat{\dot F}} = k_3e$ with $e = p - \hat p$ has $e = s^3p/\Delta$ and $\hat F = (k_2s + k_3)\,e/s^2$, so with $sp = F$, $\hat F/F = (k_2s + k_3)/\Delta$ and $k_1 = 2\omega$, $k_2 = 2\omega^2$, $k_3 = \omega^3$.
+The error is $F - \hat F = s^2(s + 2\omega)\,F/\Delta$.
+By the final value theorem, a ramp $a/s^2$ leaves $\lim_{s\to 0} s(s + 2\omega)\,a/\Delta = 0$ and a parabola $2b/s^3$ leaves $\lim_{s\to 0} 2b(s + 2\omega)/\Delta = 4b/\omega^2$; at $s = j\omega_0$, $\lvert s^2(s + 2\omega)/\Delta\rvert \approx 2\omega_0^2/\omega^2$.
+The random walk of [part 3](03_momentum_dkf.md#steady-state-a-butterworth-low-pass) has the error $s(s + \sqrt 2\,\omega)\,F/(s^2 + \sqrt 2\,\omega s + \omega^2)$: $\sqrt 2\,a/\omega$ on a ramp and $\sqrt 2\,\omega_0/\omega$ on a sinusoid.
+
+</details>
+
+
 ## Recursion
 
 With the transition matrix $\pi_{ij} = P(m_k = j \mid m_{k-1} = i)$ and the model probabilities $\mu_i$, each update [1, 5]:
@@ -84,7 +134,7 @@ $$
 
 The output is a probability-weighted sum, so it moves smoothly between the models instead of jumping at a switch.
 The mixing hands each filter the others' estimate: after a step, the hold filter starts from the step filter's estimate instead of settling its own slow transient.
-The reported normalized innovation squared is $\sum_j \mu_j\,e_j^TS_j^{-1}e_j$, and `diagnostics.step_probability` is $\mu_{step}$.
+The reported normalized innovation squared is $\sum_j \mu_j\,e_j^TS_j^{-1}e_j$, `diagnostics.step_probability` is $\mu_{step}$, and `diagnostics.ramp_probability` is $\mu_{ramp}$.
 At activation, both filters start as in part 4 and $\mu_i = \tau_i/\sum_l\tau_l$.
 With two identical models, $\mu$ stays there and the IMM is the single filter.
 
@@ -99,6 +149,21 @@ That replacement is the only approximation: the exact posterior is a mixture of 
 With identical models, all $\hat z_j$, $P_j$ and $\Lambda_j$ are equal, $\mu$ is the stationary distribution of the chain (below) and stays there, and steps 3 and 6 return the single filter's estimate.
 
 </details>
+
+
+## Mixing with the Ramp Model
+
+The hold and step models hold the rate at zero: their prediction sets $\dot F = 0$ with no covariance, so that all filters share one state, as the IMM may mix models of different dimension [2].
+Mixed as zero, the missing rate pulls the ramp filter's rate toward zero whenever another model is likely, a bias [15, 16]: the ramp filter's estimate then follows the others', its likelihood stays low, and it does not take over.
+The mixing into the ramp filter therefore fills the missing rate of the other models with the ramp filter's own rate estimate and covariance, uncorrelated with the rest, the unbiased mixing of [15] (eq. 13 of [16]): in step 3 for the ramp filter, model $i$ of the hold or step kind enters as
+
+$$
+\hat z_i^a = \begin{bmatrix} \hat p_i \\ \hat F_i \\ \hat{\dot F}_{ramp} \end{bmatrix}, \qquad P_i^a = \begin{bmatrix} P_i^{pF} & 0 \\ 0 & P_{ramp}^{\dot F\dot F} \end{bmatrix}
+$$
+
+with $P_i^{pF}$ the covariance of $[p; F]$; the hold and step filters ignore the rate.
+On a 1 Hz force of 5 N in the [test](../../test/momentum_wrench_kf_test.cpp) with a slow hold model, zero filling left the error of three models at that of two (0.61 N) with the step model on throughout, and the unbiased mixing lowered it to 0.39 N with the step model on 31 % of the time.
+[16] also proposes a prior over the feasible values of the missing state, best when that state jumps at a switch; the unbiased form needs no further parameter.
 
 
 ## Model Transition
@@ -137,6 +202,9 @@ At a step, the hold filter's innovations grow past its $S_j$ for several updates
 The covariances differ by about $(k_{1,step} - k_{1,hold})\,h$, below 0.07 at 1 kHz for $\omega_s$ = 49 rad/s and $S_p = 0$, so a single update weighs little, and the switch takes some tens of updates.
 A hold model faster than the step model along some joint direction predicts the larger innovations there, wins after steps instead of at rest, and keeps the step model on while the wrench is constant.
 
+The ramp model is isotropic, like the step model, so its larger innovation covariance counts along every joint direction, while the lag of the hold model counts only along the direction of the change: it takes over when that lag is large against the momentum noise.
+On a sinusoid the models alternate: the ramp model fits best near the zero crossings, where the rate is largest, and the step or hold model near the peaks, where the rate is zero and the curvature largest.
+
 
 ## Scoring the Transients
 
@@ -158,6 +226,7 @@ Consistency tests such as the normalized estimation error squared [9] check the 
 - On maneuvering targets, an IMM of two or three filters was as good as or better than input estimation, which runs about twenty [2].
 - Surveys collect its applications [3] and the theory of multiple-model estimation, with the IMM among its most cost-effective forms [4].
 - On robots: an IMM tracks the contact transitions of a force-controlled compliant motion [10]; an IMM Kalman filter detects the contact mode of a legged robot while estimating its state, better than a single-model estimator [11]; and an IMM over the momentum and the external force of a quadruped detected 85 of 89 collisions with 1 false positive, against 4 to 69 false positives for the other methods compared, at a delay of 14.8 ms against 13.4 ms for the fastest [12].
+- A disturbance observer with a higher-order disturbance model estimates a polynomial disturbance of that order without steady-state error [14], and polynomial models of the rate are the standard maneuver models of target tracking [13]; mixing a missing state as zero biases the IMM, and filling it with the higher-order filter's estimate removes the bias [15, 16].
 - On the UR5 benchmark, each estimator tuned for the same objective, it has the lowest mean force error and off-axis peak over nine scenarios (1.72 and 0.39 N, against 1.84 to 1.98 and 0.46 to 1.21 N for the single wrench filter, the DKF and the momentum observer), the least noise at rest (0.09 N against 0.16 to 0.22 N) and the fastest steps, and the least error under a model error in fast free motion ([benchmark](../../benchmark/README.md#results)). It lags a slow ramp, which does not switch the step model on, and nearly ignores a 10 Hz force.
 
 
@@ -175,3 +244,7 @@ Consistency tests such as the normalized estimation error squared [9] check the 
 10. L. Mihaylova, T. Lefebvre, E. Staffetti, H. Bruyninckx and J. De Schutter, "Contact transitions tracking during force-controlled compliant motion using an interacting multiple model estimator," *Information & Security*, pp. 114–129, 2002.
 11. M. Menner and K. Berntorp, "Simultaneous state estimation and contact detection for legged robots by multiple-model Kalman filtering," in *Proc. European Control Conference (ECC)*, pp. 2768–2773, 2024.
 12. Z. Zhou, S. Di Cairano, Y. Wang and K. Berntorp, "Simultaneous collision detection and force estimation for dynamic quadrupedal locomotion," arXiv:2504.17201, 2025.
+13. X. R. Li and V. P. Jilkov, "Survey of maneuvering target tracking. Part I: Dynamic models," *IEEE Transactions on Aerospace and Electronic Systems*, vol. 39, no. 4, pp. 1333–1364, 2003.
+14. K.-S. Kim, K.-H. Rew and S. Kim, "Disturbance observer for estimating higher order disturbances in time series expansion," *IEEE Transactions on Automatic Control*, vol. 55, no. 8, pp. 1905–1911, 2010.
+15. T. Yuan, Y. Bar-Shalom, P. Willett, E. Mozeson, S. Pollak and D. Hardiman, "A multiple IMM estimation approach with unbiased mixing for thrusting projectiles," *IEEE Transactions on Aerospace and Electronic Systems*, vol. 48, no. 4, pp. 3250–3267, 2012.
+16. K. Granström, P. Willett and Y. Bar-Shalom, "Systematic approach to IMM mixing for unequal dimension states," *IEEE Transactions on Aerospace and Electronic Systems*, vol. 51, no. 4, pp. 2975–2986, 2015.

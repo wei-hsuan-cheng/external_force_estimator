@@ -12,18 +12,21 @@ namespace external_force_estimator
 MomentumKalmanFilter::MomentumKalmanFilter(Eigen::Index n, Eigen::Index m, MomentumKalmanFilterSettings settings)
 : n_(n),
   m_(m),
+  k_(settings.rate == DisturbanceRate::None ? 0 : m),
   settings_(std::move(settings)),
-  z_(Eigen::VectorXd::Zero(n + m)),
-  P_(Eigen::MatrixXd::Zero(n + m, n + m)),
+  z_(Eigen::VectorXd::Zero(n + m + k_)),
+  P_(Eigen::MatrixXd::Zero(n + m + k_, n + m + k_)),
   Sd_(Eigen::MatrixXd::Zero(m, m)),
-  A_(Eigen::MatrixXd::Identity(n + m, n + m)),
-  Q_(Eigen::MatrixXd::Zero(n + m, n + m)),
+  Sr_(Eigen::MatrixXd::Zero(m, m)),
+  A_(Eigen::MatrixXd::Identity(n + m + k_, n + m + k_)),
+  Q_(Eigen::MatrixXd::Zero(n + m + k_, n + m + k_)),
   G_(Eigen::MatrixXd::Zero(n, m)),
   GSd_(Eigen::MatrixXd::Zero(n, m)),
+  GSr_(Eigen::MatrixXd::Zero(n, m)),
   S_(Eigen::MatrixXd::Zero(n, n)),
-  K_(Eigen::MatrixXd::Zero(n + m, n)),
-  IKH_(Eigen::MatrixXd::Identity(n + m, n + m)),
-  tmp_(Eigen::MatrixXd::Zero(n + m, n + m)),
+  K_(Eigen::MatrixXd::Zero(n + m + k_, n)),
+  IKH_(Eigen::MatrixXd::Identity(n + m + k_, n + m + k_)),
+  tmp_(Eigen::MatrixXd::Zero(n + m + k_, n + m + k_)),
   u_(Eigen::VectorXd::Zero(n)),
   e_(Eigen::VectorXd::Zero(n)),
   ldlt_(n)
@@ -44,6 +47,17 @@ MomentumKalmanFilter::MomentumKalmanFilter(Eigen::Index n, Eigen::Index m, Momen
       "initial disturbance standard deviation > 0.");
   }
   Sd_.diagonal() = s.disturbance_process_noise;
+  if (s.rate == DisturbanceRate::Integrated) {
+    if (s.rate_process_noise.size() != m || s.initial_rate_std.size() != m || !s.rate_process_noise.allFinite() ||
+        (s.rate_process_noise.array() < 0.0).any() || !s.initial_rate_std.allFinite() ||
+        (s.initial_rate_std.array() <= 0.0).any()) {
+      throw std::invalid_argument(
+        "The momentum Kalman filter rate model needs m rate process noises >= 0 and initial rate deviations > 0.");
+    }
+    Sr_.diagonal() = s.rate_process_noise;
+  } else if (s.rate == DisturbanceRate::HeldAtZero) {
+    A_.bottomRightCorner(k_, k_).setZero();  // r is reset to zero by every prediction
+  }
 }
 
 void MomentumKalmanFilter::setDisturbanceProcessNoise(const Eigen::MatrixXd & Sd)
@@ -54,9 +68,21 @@ void MomentumKalmanFilter::setDisturbanceProcessNoise(const Eigen::MatrixXd & Sd
   Sd_ = Sd;
 }
 
+void MomentumKalmanFilter::setRateProcessNoise(const Eigen::MatrixXd & Sr)
+{
+  if (settings_.rate != DisturbanceRate::Integrated) {
+    throw std::logic_error("The momentum Kalman filter has no integrated rate model.");
+  }
+  if (Sr.rows() != m_ || Sr.cols() != m_ || !Sr.allFinite() || (Sr.diagonal().array() < 0.0).any()) {
+    throw std::invalid_argument("The momentum Kalman filter rate process noise is not an m x m covariance.");
+  }
+  Sr_ = Sr;
+}
+
 void MomentumKalmanFilter::setState(const Eigen::VectorXd & z, const Eigen::MatrixXd & P)
 {
-  if (z.size() != n_ + m_ || P.rows() != n_ + m_ || P.cols() != n_ + m_ || !z.allFinite() || !P.allFinite()) {
+  const Eigen::Index s = z_.size();
+  if (z.size() != s || P.rows() != s || P.cols() != s || !z.allFinite() || !P.allFinite()) {
     throw std::invalid_argument("The momentum Kalman filter state has a wrong size or is not finite.");
   }
   z_ = z;
@@ -69,10 +95,13 @@ void MomentumKalmanFilter::reset(const Eigen::VectorXd & p, const Eigen::MatrixX
     throw std::invalid_argument("The momentum Kalman filter reset has a wrong or nonfinite momentum.");
   }
   z_.head(n_) = p;
-  z_.tail(m_).setZero();
+  z_.tail(m_ + k_).setZero();
   P_.setZero();
   P_.topLeftCorner(n_, n_) = R;
-  P_.bottomRightCorner(m_, m_).diagonal() = settings_.initial_disturbance_std.array().square().matrix();
+  P_.block(n_, n_, m_, m_).diagonal() = settings_.initial_disturbance_std.array().square().matrix();
+  if (settings_.rate == DisturbanceRate::Integrated) {
+    P_.bottomRightCorner(k_, k_).diagonal() = settings_.initial_rate_std.array().square().matrix();
+  }
   nis_ = 0.0;
   log_likelihood_ = 0.0;
 }
@@ -86,18 +115,39 @@ void MomentumKalmanFilter::step(
     throw std::invalid_argument("The momentum Kalman filter step must be finite and positive.");
   }
 
-  // Prediction of the held model: p += h (u + G d), d unchanged.
+  // Prediction of the held model: p += h (u + G d), d unchanged (with an integrated rate: p += h^2/2 G r, d += h r).
   u_ = 0.5 * (u0 + u1);
   G_ = 0.5 * (G0 + G1);
-  z_.head(n_).noalias() += h * (u_ + G_ * z_.tail(m_));
+  const bool integrated = settings_.rate == DisturbanceRate::Integrated;
+  z_.head(n_).noalias() += h * (u_ + G_ * z_.segment(n_, m_));
+  if (integrated) {
+    z_.head(n_).noalias() += (0.5 * h * h) * (G_ * z_.tail(k_));
+    z_.segment(n_, m_) += h * z_.tail(k_);
+  } else if (k_ > 0) {
+    z_.tail(k_).setZero();
+  }
 
-  A_.topRightCorner(n_, m_) = h * G_;
+  A_.block(0, n_, n_, m_) = h * G_;
   GSd_.noalias() = G_ * Sd_;
   Q_.topLeftCorner(n_, n_).noalias() = (h * h * h / 3.0) * GSd_ * G_.transpose();
   Q_.topLeftCorner(n_, n_).diagonal() += h * settings_.momentum_process_noise;
-  Q_.topRightCorner(n_, m_) = (0.5 * h * h) * GSd_;
-  Q_.bottomLeftCorner(m_, n_) = Q_.topRightCorner(n_, m_).transpose();
-  Q_.bottomRightCorner(m_, m_) = h * Sd_;
+  Q_.block(0, n_, n_, m_) = (0.5 * h * h) * GSd_;
+  Q_.block(n_, n_, m_, m_) = h * Sd_;
+  if (integrated) {
+    // The white rate noise integrated once into d and twice into p over the step (docs/math/06_multiple_model.md).
+    const double h2 = h * h;
+    A_.block(0, n_ + m_, n_, k_) = (0.5 * h2) * G_;
+    A_.block(n_, n_ + m_, m_, k_).diagonal().setConstant(h);
+    GSr_.noalias() = G_ * Sr_;
+    Q_.topLeftCorner(n_, n_).noalias() += (h2 * h2 * h / 20.0) * GSr_ * G_.transpose();
+    Q_.block(0, n_, n_, m_) += (h2 * h2 / 8.0) * GSr_;
+    Q_.block(0, n_ + m_, n_, k_) = (h2 * h / 6.0) * GSr_;
+    Q_.block(n_, n_, m_, m_) += (h2 * h / 3.0) * Sr_;
+    Q_.block(n_, n_ + m_, m_, k_) = (0.5 * h2) * Sr_;
+    Q_.bottomRightCorner(k_, k_) = h * Sr_;
+  }
+  Q_.bottomLeftCorner(m_ + k_, n_) = Q_.topRightCorner(n_, m_ + k_).transpose();
+  Q_.block(n_ + m_, n_, k_, m_) = Q_.block(n_, n_ + m_, m_, k_).transpose();
   tmp_.noalias() = A_ * P_;
   P_.noalias() = tmp_ * A_.transpose();
   P_ += Q_;

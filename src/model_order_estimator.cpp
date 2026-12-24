@@ -59,6 +59,7 @@ const ExternalWrenchEstimate & ModelOrderEstimator::toJoints(const ExternalWrenc
   estimate_.wrench_std = estimate.wrench_std;
   estimate_.normalized_innovation_squared = estimate.normalized_innovation_squared;
   estimate_.step_probability = estimate.step_probability;
+  estimate_.ramp_probability = estimate.ramp_probability;
   return estimate_;
 }
 

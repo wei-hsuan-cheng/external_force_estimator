@@ -45,17 +45,38 @@ void MomentumWrenchKfEstimator::configure(const std::shared_ptr<rclcpp_lifecycle
     Eigen::Vector3d::Constant(p.initialTorqueStdDev);
 
   dynamics_ = std::make_unique<MomentumDynamics>(model_->model(), frame_id_, friction_, p.velocityFilterCutoffHz);
-  // The hold model alone, or the hold and the step models; the step model's prior is set before every step.
+  // The hold model alone; or the hold and the step models; or the hold, step and ramp models, the ramp model with
+  // the wrench rate in its state and the others holding it at zero. The step and ramp priors are set every step.
+  const bool ramp = p.multipleModel.enabled && p.multipleModel.rampModel;
+  if (ramp) {
+    filter.rate = DisturbanceRate::HeldAtZero;
+  }
   std::vector<MomentumKalmanFilter> models;
   models.emplace_back(n, 6, filter);
   Eigen::VectorXd mean_durations = Eigen::VectorXd::Constant(1, p.multipleModel.holdMeanDuration);
   step_bandwidth_ = 0.0;
+  ramp_bandwidth_ = 0.0;
   if (p.multipleModel.enabled) {
     models.emplace_back(n, 6, filter);
     mean_durations = Eigen::Vector2d(p.multipleModel.holdMeanDuration, p.multipleModel.stepMeanDuration);
     step_bandwidth_ = p.multipleModel.stepBandwidth;
   }
+  if (ramp) {
+    // A ramp of the initial deviation over 1 / w_r is the initial rate deviation.
+    MomentumKalmanFilterSettings rate = filter;
+    rate.rate = DisturbanceRate::Integrated;
+    rate.rate_process_noise = Eigen::VectorXd::Zero(6);
+    rate.initial_rate_std = p.multipleModel.rampBandwidth * filter.initial_disturbance_std;
+    models.emplace_back(n, 6, rate);
+    mean_durations = Eigen::Vector3d(
+      p.multipleModel.holdMeanDuration, p.multipleModel.stepMeanDuration, p.multipleModel.rampMeanDuration);
+    ramp_bandwidth_ = p.multipleModel.rampBandwidth;
+  }
   filter_ = std::make_unique<InteractingMultipleModel>(std::move(models), mean_durations);
+  if (ramp) {
+    // The ramp model's wrench changes only through its rate: the rate's random walk is its whole prior.
+    filter_->filter(2).setDisturbanceProcessNoise(Eigen::MatrixXd::Zero(6, 6));
+  }
 
   input_previous_ = Eigen::VectorXd::Zero(n);
   input_ = Eigen::VectorXd::Zero(n);
@@ -71,6 +92,7 @@ void MomentumWrenchKfEstimator::configure(const std::shared_ptr<rclcpp_lifecycle
   noise_weighted_map_ = Eigen::MatrixXd::Zero(n, 6);
   wrench_information_.setZero();
   step_noise_ = Eigen::MatrixXd::Zero(6, 6);
+  ramp_noise_ = Eigen::MatrixXd::Zero(6, 6);
   model_estimate_ = ExternalWrenchEstimate{};
   model_estimate_.external_joint_torque = Eigen::VectorXd::Zero(n);
   model_estimate_.external_joint_torque_std = Eigen::VectorXd::Zero(n);
@@ -92,11 +114,12 @@ void MomentumWrenchKfEstimator::evaluate()
   measurement_covariance_.diagonal() += momentum_variance_;
 }
 
-void MomentumWrenchKfEstimator::setStepPrior(double h)
+void MomentumWrenchKfEstimator::setModelPriors(double h)
 {
-  // The momentum noise R mapped to the wrench: the step model is a DKF of S_d = w^4 h R in wrench coordinates, the
-  // same bandwidth w along every joint direction (docs/math/06_multiple_model.md). delta caps the prior of the
-  // directions that move the joints less than sigmaMinThreshold, whose estimate is invalid anyway.
+  // The momentum noise R mapped to the wrench: the step model is a DKF of S_d = w^4 h R in wrench coordinates, and
+  // the ramp model one of S_r = w^6 h R on the wrench rate, the same bandwidth w along every joint direction
+  // (docs/math/06_multiple_model.md). delta caps the prior of the directions that move the joints less than
+  // sigmaMinThreshold, whose estimate is invalid anyway.
   measurement_ldlt_.compute(measurement_covariance_);
   if (measurement_ldlt_.info() != Eigen::Success) {
     throw std::runtime_error("momentum_wrench_kf: the momentum covariance cannot be factored.");
@@ -106,11 +129,16 @@ void MomentumWrenchKfEstimator::setStepPrior(double h)
   const double delta = sigma_min_threshold_ * sigma_min_threshold_ / measurement_covariance_.diagonal().maxCoeff();
   wrench_information_.diagonal().array() += delta;
   information_ldlt_.compute(wrench_information_);
+  step_noise_ = information_ldlt_.solve(Eigen::Matrix<double, 6, 6>::Identity());
+  wrench_information_ = 0.5 * (step_noise_ + step_noise_.transpose());  // W^-1, reused as scratch
   const double w2 = step_bandwidth_ * step_bandwidth_;
-  step_noise_ = information_ldlt_.solve(Eigen::Matrix<double, 6, 6>::Identity()) * (w2 * w2 * h);
-  wrench_information_ = 0.5 * (step_noise_ + step_noise_.transpose());  // reused as scratch
-  step_noise_ = wrench_information_;
+  step_noise_ = wrench_information_ * (w2 * w2 * h);
   filter_->filter(1).setDisturbanceProcessNoise(step_noise_);
+  if (filter_->size() > 2) {
+    const double r2 = ramp_bandwidth_ * ramp_bandwidth_;
+    ramp_noise_ = wrench_information_ * (r2 * r2 * r2 * h);
+    filter_->filter(2).setRateProcessNoise(ramp_noise_);
+  }
 }
 
 void MomentumWrenchKfEstimator::fillEstimate()
@@ -141,6 +169,7 @@ void MomentumWrenchKfEstimator::fillEstimate()
   model_estimate_.relative_projection_error = 0.0;
   model_estimate_.normalized_innovation_squared = filter_->normalizedInnovationSquared();
   model_estimate_.step_probability = filter_->size() > 1 ? filter_->probabilities()(1) : 0.0;
+  model_estimate_.ramp_probability = filter_->size() > 2 ? filter_->probabilities()(2) : 0.0;
   model_estimate_.valid = model_estimate_.wrench.allFinite() && sigma_min >= sigma_min_threshold_;
 }
 
@@ -179,7 +208,7 @@ const ExternalWrenchEstimate & MomentumWrenchKfEstimator::update(
   input_ = tau_ - torque_bias_ - dynamics_->beta();
   evaluate();
   if (filter_->size() > 1) {
-    setStepPrior(dt);
+    setModelPriors(dt);
   }
   filter_->step(input_previous_, input_, map_previous_, map_, dt, dynamics_->momentum(), measurement_covariance_);
   input_previous_ = input_;

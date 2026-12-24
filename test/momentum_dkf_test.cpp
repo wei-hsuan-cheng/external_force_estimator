@@ -270,12 +270,13 @@ TEST(MomentumDkf, TheInnovationIsConsistentWhenTheNoiseModelIsTrue)
 TEST(MomentumDkf, ExportsTheCovarianceAfterTheCommonLayout)
 {
   const auto names = efe::estimate_interfaces::names(kArmJoints, true);
-  ASSERT_EQ(names.size(), 12u + 6u + 8u + 6u);
+  ASSERT_EQ(names.size(), 12u + 6u + 9u + 6u);
   EXPECT_EQ(names[12], "external_torque.joint_1");
   EXPECT_EQ(names[18], "wrench_std.force.x");
   EXPECT_EQ(names[24], "diagnostics.normalized_innovation_squared");
   EXPECT_EQ(names[25], "diagnostics.step_probability");
-  EXPECT_EQ(names[26], "external_torque_std.joint_1");
+  EXPECT_EQ(names[26], "diagnostics.ramp_probability");
+  EXPECT_EQ(names[27], "external_torque_std.joint_1");
   EXPECT_EQ(efe::estimate_interfaces::names(kArmJoints).size(), 18u);
 
   const efe::JointSpaceModel arm(TEST_URDF, kArmJoints, std::vector<double>(6, kArmature));
@@ -291,5 +292,6 @@ TEST(MomentumDkf, ExportsTheCovarianceAfterTheCommonLayout)
   EXPECT_EQ(values[18], e.wrench_std(0));
   EXPECT_EQ(values[24], e.normalized_innovation_squared);
   EXPECT_EQ(values[25], 0.0);  // one model
-  EXPECT_EQ(values[31], e.external_joint_torque_std(5));
+  EXPECT_EQ(values[26], 0.0);
+  EXPECT_EQ(values[32], e.external_joint_torque_std(5));
 }

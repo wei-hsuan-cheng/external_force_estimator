@@ -78,6 +78,17 @@ A constant wrench is estimated by the quiet hold model, and a change by the step
 The hold model must be slower than the step model along every joint direction: with `forceProcessNoise` and `torqueProcessNoise` low, and `stepBandwidth` above their bandwidths.
 The probability of the step model is exported as `diagnostics.step_probability`.
 
+With `multipleModel.rampModel` as well, a third, ramp model also estimates the wrench rate $\dot F$, driven by a white $\ddot F$ of density
+
+$$
+S_{\dot F}^{ramp} = \omega_r^6\,h\left(J_W R^{-1} J_W^T + \delta I_6\right)^{-1}
+$$
+
+with $\omega_r$ `rampBandwidth`: a third-order Butterworth low-pass of bandwidth $\omega_r$ along every joint direction, with no error on a ramp, where the hold model lags it ([math](math/06_multiple_model.md#ramp-model)).
+It follows ramps and slow sinusoids, which the hold model lags and the step model catches up with in bursts.
+The hold and step models then hold the rate at zero, and the mixing gives the ramp filter its own rate in their place ([math](math/06_multiple_model.md#mixing-with-the-ramp-model)).
+The probability of the ramp model is exported as `diagnostics.ramp_probability`.
+
 
 ## Configuration
 
@@ -94,9 +105,12 @@ The parameters are those of the momentum DKF without the disturbance and project
 | `multipleModel.stepBandwidth` | $\omega_s$ of the step model [rad/s] | 100 |
 | `multipleModel.stepMeanDuration` | mean time the step model stays active [s] | 0.05 |
 | `multipleModel.holdMeanDuration` | mean time between wrench changes [s] | 1 |
+| `multipleModel.rampModel` | add the ramp model to the hold and step models | false |
+| `multipleModel.rampBandwidth` | $\omega_r$ of the ramp model [rad/s] | 30 |
+| `multipleModel.rampMeanDuration` | mean time the ramp model stays active [s] | 0.5 |
 
 The schema is [config/momentum_wrench_kf_parameter.yaml](../config/momentum_wrench_kf_parameter.yaml).
-The controller exports the interfaces of the DKF, standard deviations, normalized innovation squared and step probability included.
+The controller exports the interfaces of the DKF, standard deviations, normalized innovation squared, and step and ramp probabilities included.
 
 
 ## References

@@ -176,8 +176,9 @@ def replay(params, samples, prefix, controllers):
         header, data = load_csv(f'{prefix}_{controller}.csv')
         out[controller] = dict(header=header, t=data[:, 0], update_us=data[:, 1], wrench=wrench_columns(
             header, data, 'wrench.'), valid=data[:, header.index('valid')])
-        if 'diagnostics.step_probability' in header:
-            out[controller]['step_probability'] = data[:, header.index('diagnostics.step_probability')]
+        for model in ('step', 'ramp'):
+            if f'diagnostics.{model}_probability' in header:
+                out[controller][f'{model}_probability'] = data[:, header.index(f'diagnostics.{model}_probability')]
         if 'wrench_std.force.x' in header:
             out[controller]['wrench_std'] = np.column_stack(
                 [data[:, header.index('wrench_std.' + n)] for n in
@@ -523,10 +524,11 @@ def figure_tradeoff(sweep, tuned, path):
     plt.close(fig)
 
 
-def figure_step_probability(rows, path):
-    """rows: (scenario, runs, variant) of the IMM's step probability, with the edges of the scenario's events."""
+def figure_model_probability(rows, path):
+    """rows: (scenario, runs, variant) of the IMM's step and ramp probabilities, with the edges of the scenario's
+    events."""
     imm = next(c for c, _, label, _ in ESTIMATORS if 'IMM' in label)
-    color = next(col for c, _, _, col in ESTIMATORS if c == imm)
+    colors = {'step': next(col for c, _, _, col in ESTIMATORS if c == imm), 'ramp': '#6a4ce2'}
     fig, axes = plt.subplots(len(rows), 1, figsize=(11, 1.9 * len(rows) + 0.7), squeeze=False, sharey=True)
     for ax, (s, runs, variant) in zip(axes[:, 0], rows):
         t, _ = s.estimate(runs[imm])
@@ -534,13 +536,16 @@ def figure_step_probability(rows, path):
         for start, end, _ in s.wrench.events:
             for edge in (start, end):
                 ax.axvline(edge + s.lag, color='#bbbbbb', lw=0.8, ls='--')
-        ax.plot(t[m], runs[imm]['step_probability'][m], color=color, lw=1.1)
+        for model, color in colors.items():
+            if f'{model}_probability' in runs[imm]:
+                ax.plot(t[m], runs[imm][f'{model}_probability'][m], color=color, lw=1.1, label=f'{model} model')
         ax.set_ylim(-0.03, 1.03)
-        style(ax, 'step probability', 'time [s]' if ax is axes[-1, 0] else None)
+        style(ax, 'probability', 'time [s]' if ax is axes[-1, 0] else None)
         ax.set_title(f'{s.name}, {variant}: {s.motion.description}; {s.wrench.description}', fontsize=8.5, color=TEXT,
                      loc='left')
-    fig.suptitle('Momentum wrench KF, IMM: probability of the step model (dashed: the edges of the applied wrench)',
-                 fontsize=11, color=TEXT)
+    axes[0, 0].legend(frameon=False, fontsize=8, loc='upper right', ncol=2)
+    fig.suptitle('Momentum wrench KF, IMM: probabilities of the step and ramp models (dashed: the edges of the applied '
+                 'wrench)', fontsize=11, color=TEXT)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -844,9 +849,9 @@ def main():
     figure_rmse(metrics, names, args.out / 'rmse.png')
     if any('IMM' in label for _, _, label, _ in ESTIMATORS):
         rows = [(runs[n]['scenario'], runs[n][v], v) for n, v in
-                [('hold_steps', 'clean'), ('hold_steps', 'noisy'), ('slow_steps', 'noisy'), ('fast_free', 'noisy'),
-                 ('reversal_free', 'noisy')] if n in names]
-        figure_step_probability(rows, args.out / 'step_probability.png')
+                [('hold_steps', 'clean'), ('hold_steps', 'noisy'), ('hold_ramp', 'noisy'), ('hold_sines', 'noisy'),
+                 ('slow_steps', 'noisy'), ('fast_free', 'noisy'), ('reversal_free', 'noisy')] if n in names]
+        figure_model_probability(rows, args.out / 'model_probability.png')
     if any('step_joint_speed' in metrics[n] for n in names):
         figure_step_errors(metrics, names, args.out / 'step_errors.png')
     print('results in', args.out)

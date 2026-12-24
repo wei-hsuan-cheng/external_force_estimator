@@ -99,6 +99,7 @@ The Kalman filters also export the standard deviations under their noise model:
 | `wrench_std.force.{x,y,z}`, `wrench_std.torque.{x,y,z}` | standard deviation of the wrench [N, N m] |
 | `diagnostics.normalized_innovation_squared` | $e^T S^{-1} e$ of the last update; its mean is the joint count when the noise model is right |
 | `diagnostics.step_probability` | probability of the step model of the wrench KF run as a multiple-model filter; 0 otherwise |
+| `diagnostics.ramp_probability` | probability of its ramp model; 0 without one |
 | `external_torque_std.<joint>` | standard deviation of the external torque of each joint [N m] |
 
 The estimate is invalid when the Jacobian is singular or when more than `relativeProjectionErrorThreshold` of the external torque is not a wrench at the end effector, for example a contact on the forearm.

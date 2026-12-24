@@ -214,7 +214,9 @@ def kalman_filter(path, png, wrench):
 
 
 def multiple_model(path, png, models):
-    """Part 6: the IMM of the wrench filters; models = [(name, prior), ...], the hold model first."""
+    """Part 6: the IMM of the wrench filters; models = [(name, prior), ...], the hold model first. With the ramp model,
+    the hold and step filters hold the wrench rate at zero, and the mixing gives the ramp filter its own rate in their
+    place."""
     gap = 2.0
     top = 1.4 + gap * (len(models) - 1)
     rows = [top - gap * j for j in range(len(models))]
@@ -262,6 +264,7 @@ def main():
     multiple_model(args.out / 'multiple_model.svg', args.png, [
         ('hold KF', r'$S_F^{hold} = \mathrm{blkdiag}(s_f I_3,\ s_\tau I_3)$'),
         ('step KF', r'$S_F^{step} = \omega_s^4\,h\,(J_W R^{-1} J_W^T + \delta I_6)^{-1}$'),
+        (r'ramp KF, state with $\dot F$', r'$S_{\dot F}^{ramp} = \omega_r^6\,h\,(J_W R^{-1} J_W^T + \delta I_6)^{-1}$'),
     ])
 
 

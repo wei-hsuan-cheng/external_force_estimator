@@ -255,6 +255,94 @@ TEST(InteractingMultipleModel, OfTwoEqualModelsIsTheirKalmanFilter)
   }
 }
 
+TEST(MomentumKalmanFilter, ARateHeldAtZeroIsTheFilterWithoutRate)
+{
+  // The hold and step models of a multiple-model filter with a ramp model carry its rate states held at zero: with
+  // any rate mixed in, they predict and correct as the filter without rate states.
+  efe::MomentumKalmanFilterSettings settings;
+  settings.momentum_process_noise = Eigen::Vector3d(1.0e-4, 2.0e-4, 0.0);
+  settings.disturbance_process_noise = Eigen::Vector2d(0.5, 2.0);
+  settings.initial_disturbance_std = Eigen::Vector2d(3.0, 1.0);
+  efe::MomentumKalmanFilter plain(3, 2, settings);
+  settings.rate = efe::DisturbanceRate::HeldAtZero;
+  efe::MomentumKalmanFilter held(3, 2, settings);
+  ASSERT_EQ(held.stateSize(), 7);
+
+  std::mt19937 rng(5);
+  std::normal_distribution<double> normal;
+  const Eigen::MatrixXd R = Eigen::Vector3d(1.0e-4, 2.0e-4, 3.0e-4).asDiagonal();
+  Eigen::MatrixXd G0 = Eigen::MatrixXd::Random(3, 2);
+  Eigen::VectorXd u0 = Eigen::VectorXd::Random(3);
+  Eigen::VectorXd p = Eigen::VectorXd::Zero(3);
+  plain.reset(p, R);
+  held.reset(p, R);
+  for (int k = 0; k < 500; ++k) {
+    if (k % 50 == 0) {  // a rate and its uncertainty, as the mixing with a ramp model gives
+      Eigen::VectorXd z = held.state();
+      Eigen::MatrixXd P = held.covariance();
+      z.tail(2) = Eigen::Vector2d::Random();
+      P.bottomRightCorner(2, 2).diagonal().array() += 4.0;
+      held.setState(z, P);
+    }
+    const Eigen::MatrixXd G1 = G0 + 0.01 * Eigen::MatrixXd::Random(3, 2);
+    const Eigen::VectorXd u1 = u0 + 0.1 * Eigen::VectorXd::Random(3);
+    for (Eigen::Index j = 0; j < 3; ++j) {
+      p(j) += kDt * (u1(j) + G1.row(j).sum()) + 0.01 * normal(rng);
+    }
+    plain.step(u0, u1, G0, G1, kDt, p, R);
+    held.step(u0, u1, G0, G1, kDt, p, R);
+    ASSERT_LT((held.state().head(5) - plain.state()).norm(), 1.0e-9 * (1.0 + plain.state().norm())) << "step " << k;
+    ASSERT_LT((held.covariance().topLeftCorner(5, 5) - plain.covariance()).norm(), 1.0e-9 * plain.covariance().norm());
+    ASSERT_EQ(held.state().tail(2).norm(), 0.0);
+    ASSERT_NEAR(held.logLikelihood(), plain.logLikelihood(), 1.0e-9 * (1.0 + std::abs(plain.logLikelihood())));
+    G0 = G1;
+    u0 = u1;
+  }
+}
+
+TEST(MomentumKalmanFilter, AnIntegratedRateTracksARampWithoutLag)
+{
+  // A ramp d = a t seen through p' = d: the random walk of bandwidth w (S_d = w^4 h R) lags it by sqrt(2) a / w, the
+  // integrated rate of the same bandwidth (S_r = w^6 h R, a third-order Butterworth) follows it with no error.
+  constexpr double kSlope = 10.0;
+  constexpr double kBandwidth = 30.0;
+  constexpr double kNoise = 1.0e-8;
+  const Eigen::MatrixXd R = Eigen::MatrixXd::Constant(1, 1, kNoise);
+  efe::MomentumKalmanFilterSettings walk_settings;
+  walk_settings.momentum_process_noise = Eigen::VectorXd::Zero(1);
+  walk_settings.disturbance_process_noise = Eigen::VectorXd::Constant(1, std::pow(kBandwidth, 4) * kDt * kNoise);
+  walk_settings.initial_disturbance_std = Eigen::VectorXd::Constant(1, 1.0);
+  auto rate_settings = walk_settings;
+  rate_settings.rate = efe::DisturbanceRate::Integrated;
+  rate_settings.rate_process_noise = Eigen::VectorXd::Constant(1, std::pow(kBandwidth, 6) * kDt * kNoise);
+  rate_settings.initial_rate_std = Eigen::VectorXd::Constant(1, kBandwidth);
+  efe::MomentumKalmanFilter walk(1, 1, walk_settings);
+  efe::MomentumKalmanFilter rate(1, 1, rate_settings);
+  rate.setDisturbanceProcessNoise(Eigen::MatrixXd::Zero(1, 1));
+  ASSERT_EQ(rate.stateSize(), 3);
+
+  const Eigen::VectorXd u = Eigen::VectorXd::Zero(1);
+  const Eigen::MatrixXd G = Eigen::MatrixXd::Identity(1, 1);
+  Eigen::VectorXd p = Eigen::VectorXd::Zero(1);
+  walk.reset(p, R);
+  rate.reset(p, R);
+  constexpr int kSteps = 2000;
+  for (int k = 1; k <= kSteps; ++k) {
+    const double t = k * kDt;
+    p(0) = 0.5 * kSlope * t * t;
+    walk.step(u, u, G, G, kDt, p, R);
+    rate.step(u, u, G, G, kDt, p, R);
+  }
+  const double d = kSlope * kSteps * kDt;
+  const double walk_lag = d - walk.disturbance()(0);
+  const double rate_lag = d - rate.disturbance()(0);
+  std::cout << "ramp lag: random walk " << walk_lag << ", integrated rate " << rate_lag << " (sqrt(2) a / w = "
+            << std::sqrt(2.0) * kSlope / kBandwidth << ")\n";
+  EXPECT_NEAR(walk_lag, std::sqrt(2.0) * kSlope / kBandwidth, 0.1 * std::sqrt(2.0) * kSlope / kBandwidth);
+  EXPECT_LT(std::abs(rate_lag), 1.0e-3 * walk_lag);
+  EXPECT_NEAR(rate.state()(2), kSlope, 1.0e-3 * kSlope);
+}
+
 TEST(MomentumWrenchKf, TheStepModelRemovesTheCrossAxisTransientOfATorqueStep)
 {
   // A hold model with a slow torque prior lets the force states take a torque step at first. The step model, whose
@@ -275,15 +363,21 @@ TEST(MomentumWrenchKf, TheStepModelRemovesTheCrossAxisTransientOfATorqueStep)
   auto extra = hold;
   extra.insert(extra.end(), {{"multipleModel.enabled", true}, {"multipleModel.stepBandwidth", 150.0}});
   auto imm = make("momentum_wrench_kf", "momentum_wrench_kf_two_models", extra);
+  extra.insert(extra.end(), {{"multipleModel.rampModel", true}, {"multipleModel.rampBandwidth", 30.0}});
+  auto three = make("momentum_wrench_kf", "momentum_wrench_kf_three_models", extra);
 
   std::mt19937 rng(7);
   std::normal_distribution<double> normal;
   double one_off_axis = 0.0;
   double imm_off_axis = 0.0;
+  double three_off_axis = 0.0;
   double rest_probability = 0.0;
+  double three_rest_probability = 0.0;
   int rest_count = 0;
   double step_probability = 0.0;
+  double three_step_probability = 0.0;
   double imm_settled = 0.0;
+  double three_settled = 0.0;
   for (const auto & s : samples) {
     Vector v = s.v;
     for (Eigen::Index j = 0; j < v.size(); ++j) {
@@ -291,27 +385,119 @@ TEST(MomentumWrenchKf, TheStepModelRemovesTheCrossAxisTransientOfATorqueStep)
     }
     const auto & a = one->update(s.q, v, s.tau, kDt);
     const auto & b = imm->update(s.q, v, s.tau, kDt);
+    const auto & c = three->update(s.q, v, s.tau, kDt);
     // The force is zero throughout: its error, in the tool axes, is the transient on the other axes.
     if (s.t >= 1.0 && s.t < 1.5) {
       one_off_axis = std::max(one_off_axis, a.wrench.head<3>().norm());
       imm_off_axis = std::max(imm_off_axis, b.wrench.head<3>().norm());
+      three_off_axis = std::max(three_off_axis, c.wrench.head<3>().norm());
     }
     if (s.t >= 0.5 && s.t < 1.0) {
       rest_probability += b.step_probability;
+      three_rest_probability += c.step_probability + c.ramp_probability;
       ++rest_count;
     }
     if (s.t >= 1.0 && s.t < 1.02) {
       step_probability = std::max(step_probability, b.step_probability);
+      three_step_probability = std::max(three_step_probability, c.step_probability);
     }
     if (s.t >= 1.5) {
-      imm_settled = std::max(imm_settled, (b.wrench - toTool(model, s.q, torque_step)).norm());
+      const Wrench truth = toTool(model, s.q, torque_step);
+      imm_settled = std::max(imm_settled, (b.wrench - truth).norm());
+      three_settled = std::max(three_settled, (c.wrench - truth).norm());
     }
   }
   rest_probability /= rest_count;
+  three_rest_probability /= rest_count;
   std::cout << "largest force at the torque step: one model " << one_off_axis << " N, two models " << imm_off_axis
-            << " N; step probability at rest " << rest_probability << ", after the step " << step_probability << "\n";
+            << " N, three models " << three_off_axis << " N; step probability at rest " << rest_probability
+            << ", after the step " << step_probability << "; with the ramp model, step and ramp probability at rest "
+            << three_rest_probability << ", step probability after the step " << three_step_probability << "\n";
   EXPECT_LT(imm_off_axis, 0.3 * one_off_axis);
   EXPECT_LT(rest_probability, 0.1);
   EXPECT_GT(step_probability, 0.5);
   EXPECT_LT(imm_settled, 0.1);
+  EXPECT_LT(three_off_axis, 0.3 * one_off_axis);
+  EXPECT_LT(three_rest_probability, 0.1);
+  EXPECT_GT(three_step_probability, 0.5);
+  EXPECT_LT(three_settled, 0.1);
+}
+
+TEST(MomentumWrenchKf, TheRampModelTracksASlowSinusoidWithoutBursts)
+{
+  // A slow hold model lags a sinusoidal force. With the step model alone, the filter catches up in bursts of the step
+  // model, which kink the estimate. The ramp model, the force rate in its state, follows the sinusoid with a smaller
+  // error and leaves the step model off most of the time: near the peaks, where the rate is zero and the curvature
+  // largest, the step model fits better.
+  const efe::JointSpaceModel arm(TEST_URDF, kArmJoints, std::vector<double>(6, kArmature));
+  const auto & model = arm.model();
+  constexpr double kOn = 0.5;
+  constexpr double kAmplitude = 5.0;
+  constexpr double kFrequency = 1.0;  // [Hz]
+  const auto force = [&](double t) {
+    Wrench W = Wrench::Zero();
+    if (t >= kOn) {
+      W(0) = kAmplitude * std::sin(2.0 * M_PI * kFrequency * (t - kOn));
+    }
+    return W;
+  };
+  const auto samples = simulate(model, efe::JointFriction::none(6), worldWrench(model, force, 0.0), 2.5);
+  const double sigma_v = 1.0e-3;
+  std::vector<rclcpp::Parameter> two = {
+    {"velocityFilterCutoffHz", 1.0e6}, {"velocityStdDev", std::vector<double>(6, sigma_v)},
+    {"momentumMeasurementStdDev", std::vector<double>(6, 1.0e-6)},
+    {"forceProcessNoise", 1.0e-7}, {"torqueProcessNoise", 1.0e-11},  // about 7 and 2 rad/s on this arm
+    {"multipleModel.enabled", true}, {"multipleModel.stepBandwidth", 50.0},
+    {"multipleModel.stepMeanDuration", 0.7}, {"multipleModel.holdMeanDuration", 50.0}};
+  auto three_parameters = two;
+  three_parameters.insert(three_parameters.end(), {
+    {"multipleModel.rampModel", true}, {"multipleModel.rampBandwidth", 30.0},
+    {"multipleModel.rampMeanDuration", 0.5}});
+  auto imm = make("momentum_wrench_kf", "momentum_wrench_kf_sine_two_models", two);
+  auto three = make("momentum_wrench_kf", "momentum_wrench_kf_sine_three_models", three_parameters);
+
+  std::mt19937 rng(11);
+  std::normal_distribution<double> normal;
+  double two_error = 0.0;
+  double three_error = 0.0;
+  double two_rest = 0.0;
+  double three_rest = 0.0;
+  int count = 0;
+  int rest_count = 0;
+  int two_bursts = 0;
+  int three_bursts = 0;
+  double ramp_probability = 0.0;
+  for (const auto & s : samples) {
+    Vector v = s.v;
+    for (Eigen::Index j = 0; j < v.size(); ++j) {
+      v(j) += sigma_v * normal(rng);
+    }
+    const auto & b = imm->update(s.q, v, s.tau, kDt);
+    const auto & c = three->update(s.q, v, s.tau, kDt);
+    if (s.t >= 0.2 && s.t < kOn) {
+      two_rest += b.wrench.head<3>().squaredNorm();
+      three_rest += c.wrench.head<3>().squaredNorm();
+      ++rest_count;
+    }
+    if (s.t >= kOn + 0.5) {  // after the start of the sinusoid
+      const Wrench truth = toTool(model, s.q, force(s.t));
+      two_error += (b.wrench.head<3>() - truth.head<3>()).squaredNorm();
+      three_error += (c.wrench.head<3>() - truth.head<3>()).squaredNorm();
+      two_bursts += b.step_probability > 0.5 ? 1 : 0;
+      three_bursts += c.step_probability > 0.5 ? 1 : 0;
+      ramp_probability += c.ramp_probability;
+      ++count;
+    }
+  }
+  two_error = std::sqrt(two_error / count);
+  three_error = std::sqrt(three_error / count);
+  two_rest = std::sqrt(two_rest / rest_count);
+  three_rest = std::sqrt(three_rest / rest_count);
+  std::cout << "1 Hz sinusoid, force RMS error: two models " << two_error << " N, three models " << three_error
+            << " N; step model on " << two_bursts << " and " << three_bursts << " of " << count
+            << " samples; mean ramp probability " << ramp_probability / count << "; rest RMS " << two_rest << " and "
+            << three_rest << " N\n";
+  EXPECT_LT(three_error, 0.75 * two_error);
+  EXPECT_LT(three_bursts, two_bursts / 2);
+  EXPECT_LT(three_rest, 1.5 * two_rest);
 }

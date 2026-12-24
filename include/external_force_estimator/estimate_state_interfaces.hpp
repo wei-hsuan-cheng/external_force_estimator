@@ -46,6 +46,7 @@ void visitCovariance(Estimate & e, F && f)
   f("wrench_std.torque.z", e.wrench_std(5));
   f("diagnostics.normalized_innovation_squared", e.normalized_innovation_squared);
   f("diagnostics.step_probability", e.step_probability);
+  f("diagnostics.ramp_probability", e.ramp_probability);
 }
 
 inline std::vector<std::string> names(const std::vector<std::string> & joint_names, bool with_covariance = false)

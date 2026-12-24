@@ -111,6 +111,23 @@ momentum_wrench_kf:
       description: "Mean time between wrench changes [s]: the hold model's mean duration.",
       validation: { gt: [0.0] }
     }
+    rampModel: {
+      type: bool,
+      default_value: false,
+      description: "With enabled, add a third, ramp model (docs/math/06_multiple_model.md): the wrench and its rate in the state, the rate a random walk whose prior has the same bandwidth rampBandwidth along every joint direction, so that ramps and slow sinusoids are tracked without the lag of the hold model. The hold and step models hold the rate at zero."
+    }
+    rampBandwidth: {
+      type: double,
+      default_value: 30.0,
+      description: "Bandwidth of the ramp model [rad/s]: its wrench-rate spectral density is rampBandwidth^6 h (J_W R^-1 J_W^T + delta I)^-1, so that it responds as a third-order Butterworth low-pass of this natural frequency along every joint direction, with no error on a ramp.",
+      validation: { gt: [0.0] }
+    }
+    rampMeanDuration: {
+      type: double,
+      default_value: 0.5,
+      description: "Mean time the ramp model stays active once the wrench starts to drift [s].",
+      validation: { gt: [0.0] }
+    }
   momentumMeasurementStdDev: {
     type: double_array,
     default_value: [],

@@ -18,8 +18,10 @@ parameters stay equal on every joint, so the observer and the DKF keep the same 
 
   source <workspace>/install/setup.bash
   python3 tune_ur5_estimators.py [--data benchmark/data] [--out benchmark/results] [--work /tmp/efe_tune]
+                                 [--controllers bench_momentum_wrench_imm ...]
 
 Writes <out>/tuning.md, <out>/tuning.json and <data>/tuned_estimators.yaml (ur5_estimators.yaml with the tuned values).
+With --controllers only those are tuned; the others keep their values and their entries of <out>/tuning.json.
 """
 import argparse
 import copy
@@ -75,21 +77,25 @@ SEARCH = {  # by controller
         Parameter('velocityFilterCutoffHz', 2.0, 400.0, math.log(1.5), per_joint=False),
     ],
     'bench_momentum_wrench_kf': WRENCH_KF,
-    'bench_momentum_wrench_imm': WRENCH_KF + [  # the step model's prior scales with the momentum noise
+    'bench_momentum_wrench_imm': WRENCH_KF + [  # the step and ramp priors scale with the momentum noise
         Parameter('multipleModel.stepBandwidth', 10.0, 3000.0, math.log(1.5), per_joint=False),
         Parameter('multipleModel.stepMeanDuration', 1.0e-3, 2.0, math.log(2.0), per_joint=False),
         Parameter('multipleModel.holdMeanDuration', 0.05, 100.0, math.log(3.0), per_joint=False),
+        Parameter('multipleModel.rampBandwidth', 3.0, 1000.0, math.log(1.5), per_joint=False),
+        Parameter('multipleModel.rampMeanDuration', 1.0e-3, 100.0, math.log(2.0), per_joint=False),
     ],
 }
 # Starting points: the tuning of ur5_estimators.yaml ({}), and for the Kalman filters the noise model of the analysis
 # (the velocity noise, the torque noise as momentum process noise, no momentum noise floor).
 NOISE_MODEL = dict(momentumMeasurementStdDev=1.0e-6, momentumProcessNoise=bench.NOISE['effort'] ** 2 * bench.H,
                    velocityStdDev=bench.NOISE['velocity'])
-# The IMM starts from a quiet hold model in ur5_estimators.yaml (the matched wrench KF slowed to about 25 rad/s), and
-# from a hold model of about 30 rad/s under the noise model.
+# The IMM starts from a quiet hold model in ur5_estimators.yaml (the matched wrench KF slowed to about 25 rad/s), from
+# a hold model of about 30 rad/s under the noise model, and from a slower ramp model: the ramp model takes over only in
+# a narrow band of its bandwidth, below which the objective does not change.
 NOISE_HOLD = dict(NOISE_MODEL, torqueProcessNoise=0.13)
+SLOW_RAMP = {'multipleModel.rampBandwidth': 10.0}
 STARTS = {'bench_momentum_observer': [{}], 'bench_momentum_dkf': [{}, NOISE_MODEL],
-          'bench_momentum_wrench_kf': [{}, NOISE_MODEL], 'bench_momentum_wrench_imm': [{}, NOISE_HOLD]}
+          'bench_momentum_wrench_kf': [{}, NOISE_MODEL], 'bench_momentum_wrench_imm': [{}, NOISE_HOLD, SLOW_RAMP]}
 EXPANSION = 1.5  # a successful step grows by this factor, up to twice its initial length
 MIN_STEP_FRACTION = 1.0 / 8.0  # stop once every step is below this fraction of its initial value
 
@@ -198,13 +204,17 @@ def main():
     parser.add_argument('--work', type=Path, default=Path('/tmp/efe_tune'))
     parser.add_argument('--workers', type=int, default=5)
     parser.add_argument('--max-iterations', type=int, default=40)
+    parser.add_argument('--controllers', nargs='*', default=[c for c, _, _, _ in bench.ESTIMATORS])
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     base_file = args.data / 'ur5_estimators.yaml'
     base = yaml.safe_load(base_file.read_text())
     urdf = base['bench_momentum_observer']['ros__parameters']['urdfFile']
     names = [n for n in scenarios.SCENARIOS if (args.data / n / 'scenario.json').exists()]
-    controllers = [(c, e) for c, e, _, _ in bench.ESTIMATORS]
+    controllers = [(c, e) for c, e, _, _ in bench.ESTIMATORS if c in args.controllers]
+    previous = {}  # the entries of the estimators not tuned now
+    if len(controllers) < len(bench.ESTIMATORS):
+        previous = json.loads((args.out / 'tuning.json').read_text())['estimators']
     joints = len(base['bench_momentum_observer']['ros__parameters']['jointNames'])
 
     # Noisy samples with the tuning seeds, and with the seeds of the analysis for the final check.
@@ -295,6 +305,9 @@ def main():
 
     tuned = copy.deepcopy(base)
     report = {}
+    for c, _, _, _ in bench.ESTIMATORS:
+        if c in previous and c not in args.controllers:
+            report[c] = previous[c]
     for c, e in controllers:
         x0, x1 = state[f'{c}__s0']['x0'], best[c]['x']
         tuned[c]['ros__parameters'] = controller_params(base[c]['ros__parameters'], c, x1, joints)
@@ -308,6 +321,7 @@ def main():
                            history=st['history'])
                       for j, st in enumerate(other for other in state.values() if other['controller'] == c)],
             start=final[f'{c}__start'], tuned=final[f'{c}__tuned'])
+    report = {c: report[c] for c, _, _, _ in bench.ESTIMATORS if c in report}
     (args.data / 'tuned_estimators.yaml').write_text(yaml.safe_dump(tuned, sort_keys=False))
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / 'tuning.json').write_text(json.dumps(dict(lever_m=LEVER, noise=bench.NOISE, scenarios=names,

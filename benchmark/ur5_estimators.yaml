@@ -2,7 +2,7 @@
 # dynamics_mpc_controller. The runner fills in @URDF_FILE@ and loads them with the spawner; the replay reads the same
 # file. Model, armature and friction are those of the MPC (config/ur5/ros2_controllers.yaml of dynamics_mpc_controller),
 # so the estimators see the same model error against the MuJoCo plant. bench_momentum_wrench_imm is the wrench KF run as
-# an interacting multiple model. Each is tuned by tune_ur5_estimators.py for the lowest wrench error and off-axis peak
+# an interacting multiple model of hold, step and ramp models. Each is tuned by tune_ur5_estimators.py for the lowest wrench error and off-axis peak
 # under the benchmark's assumed sensor noise (results/tuning.md); the bandwidth sweep of analyze_ur5_benchmark.py
 # replays them at the matched 100 rad/s settings instead.
 
@@ -125,6 +125,9 @@ bench_momentum_wrench_imm:
       stepBandwidth: 49.19
       stepMeanDuration: 0.7071
       holdMeanDuration: 57.74
+      rampModel: true
+      rampBandwidth: 15.0
+      rampMeanDuration: 5.0
     sigmaMinThreshold: 0.03
     topic: /benchmark/momentum_wrench_imm/wrench
     publishRate: 1000.0

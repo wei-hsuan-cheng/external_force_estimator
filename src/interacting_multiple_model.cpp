@@ -34,15 +34,17 @@ InteractingMultipleModel::InteractingMultipleModel(
   if (k == 0 || mean_durations_.size() != k) {
     throw std::invalid_argument("The interacting multiple model needs one mean duration per filter.");
   }
+  const Eigen::Index s = filters_.front().stateSize();
   for (const auto & f : filters_) {
-    if (f.n() != n_ || f.m() != m_) {
-      throw std::invalid_argument("The interacting multiple model filters must share the state.");
+    if (f.n() != n_ || f.m() != m_ || f.stateSize() != s) {
+      throw std::invalid_argument(
+        "The interacting multiple model filters must share the state: with rate states in one model, every other "
+        "model holds them at zero.");
     }
   }
   if (!mean_durations_.allFinite() || (mean_durations_.array() <= 0.0).any()) {
     throw std::invalid_argument("The interacting multiple model mean durations must be finite and positive.");
   }
-  const Eigen::Index s = n_ + m_;
   mu_ = mean_durations_ / mean_durations_.sum();
   z_ = Eigen::VectorXd::Zero(s);
   P_ = Eigen::MatrixXd::Zero(s, s);
@@ -54,6 +56,8 @@ InteractingMultipleModel::InteractingMultipleModel(
   P_before_.assign(filters_.size(), Eigen::MatrixXd::Zero(s, s));
   z_mixed_ = Eigen::VectorXd::Zero(s);
   P_mixed_ = Eigen::MatrixXd::Zero(s, s);
+  source_z_ = Eigen::VectorXd::Zero(s);
+  source_P_ = Eigen::MatrixXd::Zero(s, s);
   spread_ = Eigen::VectorXd::Zero(s);
 }
 
@@ -104,12 +108,14 @@ void InteractingMultipleModel::step(
   for (Eigen::Index j = 0; j < k; ++j) {
     z_mixed_.setZero();
     for (Eigen::Index i = 0; i < k; ++i) {
-      z_mixed_ += mixing_(i, j) * z_before_[i];
+      source(i, j);
+      z_mixed_ += mixing_(i, j) * source_z_;
     }
     P_mixed_.setZero();
     for (Eigen::Index i = 0; i < k; ++i) {
-      spread_ = z_before_[i] - z_mixed_;
-      P_mixed_ += mixing_(i, j) * P_before_[i];
+      source(i, j);
+      spread_ = source_z_ - z_mixed_;
+      P_mixed_ += mixing_(i, j) * source_P_;
       addOuter(P_mixed_, mixing_(i, j), spread_);
     }
     filters_[j].setState(z_mixed_, P_mixed_);
@@ -127,6 +133,23 @@ void InteractingMultipleModel::step(
     throw std::runtime_error("The interacting multiple model probabilities are not finite.");
   }
   combine();
+}
+
+void InteractingMultipleModel::source(Eigen::Index i, Eigen::Index j)
+{
+  source_z_ = z_before_[i];
+  source_P_ = P_before_[i];
+  if (filters_[i].rateModel() != DisturbanceRate::HeldAtZero ||
+      filters_[j].rateModel() != DisturbanceRate::Integrated) {
+    return;
+  }
+  // Zero for the missing rate would pull model j's rate to zero whenever model i is likely (Granstrom et al., 2015,
+  // eq. 11): model j's own rate estimate and covariance, uncorrelated with the rest, leave it unbiased (eq. 13).
+  const Eigen::Index r = source_z_.size() - n_ - m_;
+  source_z_.tail(r) = z_before_[j].tail(r);
+  source_P_.rightCols(r).setZero();
+  source_P_.bottomRows(r).setZero();
+  source_P_.bottomRightCorner(r, r) = P_before_[j].bottomRightCorner(r, r);
 }
 
 void InteractingMultipleModel::combine()
