@@ -68,84 +68,70 @@ Details that matter for the numbers:
 
 The scenarios run with the tuned settings of [ur5_estimators.yaml](ur5_estimators.yaml); the bandwidth sweep under [Noise](#noise) compares the estimators at matched settings.
 
-### Status, 2026-12-24
-
-This section is interim: the multiple model, the off-axis peak and the model-error replays are not yet in the results below, which are the RMSE tuning of the three single-model estimators.
-[results/interim/](results/interim/) replays the same recordings through all four estimators at the settings of [ur5_estimators.yaml](ur5_estimators.yaml), the multiple model at its untuned start (hold model: $\sigma_p$ = 0.016, $S_\tau$ = 0.13; step model: 150 rad/s; mean durations 0.05 and 1 s).
-
-![Wrench steps at the home pose, all four estimators](results/interim/hold_steps.png)
-
-| Noisy replay: force RMSE / off-axis peak [N] | Momentum observer | Momentum DKF | Momentum wrench KF | Momentum wrench KF, IMM |
-| --- | --- | --- | --- | --- |
-| hold_steps | 1.68 / 1.40 | 1.62 / 1.42 | 1.39 / 10.45 | 1.11 / 2.69 |
-| slow_steps | 1.67 / 1.26 | 1.61 / 1.22 | 1.35 / 10.02 | 1.11 / 2.96 |
-| fast_free | 0.47 / 1.80 | 0.41 / 1.28 | 0.73 / 2.33 | 0.24 / 1.66 |
-| mean of the 9 scenarios | 1.64 / 1.40 | 1.61 / 1.30 | 1.32 / 3.86 | 1.11 / 1.64 |
-
-Every scenario is in [results/interim/scores.md](results/interim/scores.md), with the [force RMSE](results/interim/rmse.png), [off-axis peak](results/interim/off_axis.png) and [step probability](results/interim/step_probability.png) figures.
-
-- The multiple model removes the single wrench KF's spikes: at hold_steps without noise, the largest force on the axes without a wrench is 0.22 N against 10.21 N (observer 0.33 N, DKF 0.13 N).
-- It responds once the step model takes over, after 8 to 14 ms, then rises in 5 to 14 ms, against 15 to 22 ms (force) and 136 ms (torque) for the single wrench KF and 64 to 85 ms for the observer and the DKF; it overshoots the force steps by 1 to 6 % and the torque step by 14 %.
-- With noise it has the lowest force RMSE in six of the nine scenarios; the single wrench KF is lower on the sines and the pulses.
-- Its noisy off-axis peaks at the steps, 2.7 and 3.0 N, are twice the observer's and the DKF's: noise spikes switch the step model on briefly.
-- The tuner with the new objective ([results/tuning.md](results/tuning.md), [progress](results/interim/tuning_progress.png)) lowers every off-axis peak by slowing every estimator: the force RMSE of the contact scenarios rises by 10 to 120 %, 60 to 68 % for the multiple model, whose step bandwidth falls from 150 to 49 rad/s and hold torque prior to its lower bound. Its values are not applied: the weight of the peak against the RMSE is open.
-
 ### Tuning
 
-| Estimator | Matched, 100 rad/s | Best matched bandwidth | Tuned |
-| --- | --- | --- | --- |
-| Momentum observer | 5.31 | 2.54 (20 rad/s) | 2.38 |
-| Momentum DKF | 2.67 | 2.48 (50 to 70 rad/s) | 2.36 |
-| Momentum wrench KF | 3.37 | 2.94 (50 rad/s) | 1.93 |
+| Estimator | Objective before | Tuned |
+| --- | --- | --- |
+| Momentum observer | 5.82 | 5.11 |
+| Momentum DKF | 5.50 | 4.31 |
+| Momentum wrench KF | 6.88 | 4.72 |
+| Momentum wrench KF, IMM | 6.15 | 3.58 |
 
-The tuning objective (lower is better) on the second recording, with the tuning's noise seeds; the matched tunings were swept from 15 to 100 rad/s.
-The search and the per-scenario errors were in results/tuning.md, which now holds the search of the new objective ([Status](#status-2026-12-24)).
+The tuning objective (lower is better), RMSE plus off-axis peak, with the analysis' noise seeds; "before" is the previous [ur5_estimators.yaml](ur5_estimators.yaml): the three single-model estimators tuned for the RMSE alone, and the multiple model at its untuned start.
+The search and the per-scenario errors are in [results/tuning.md](results/tuning.md).
 
-- The observer and the DKF gain 5 to 7 % over their best matched bandwidth, and end up with the same response: a slow pole that sets the rise, 25 rad/s for the observer (its gain) and 34 rad/s for the DKF, and a second pole near 200 rad/s, the observer's 32 Hz velocity filter and the DKF's damping by $S_p$ ($\omega_n$ = 83 rad/s, $\zeta$ = 1.42, [docs/math/03_momentum_dkf.md](../docs/math/03_momentum_dkf.md)).
-- The wrench KF gains 34 %: its matched prior ties the torque bandwidth to the force bandwidth, and the tuning sets them apart, a torque prior of 2.8e-4 (N m)²/s against 1.25 N²/s for the force. Its force rises in 15 to 22 ms, its torque in 136 ms.
-- The result depends on the objective: four of the nine scenarios are a slow ramp or have no contact, where the quietest estimator wins, and on the five others alone the matched DKF at 100 rad/s scores better than the tuned one (3.28 against 3.42).
+- Every estimator ends slower than when tuned for the RMSE alone: the observer's gain falls from 25 to 14 rad/s, the DKF rises in 103 ms instead of 65 ms, and the wrench KF's force in 51 to 68 ms instead of 15 to 22 ms. Fewer transients and less noise on the quiet axes pay for it: the force RMSE of the contact scenarios is 10 to 120 % higher than under the RMSE tuning, and the wrench KF's largest off-axis force at hold_steps falls from 10.5 to 3.1 N (with noise).
+- The multiple model gains the most, 42 %: its hold model is quiet and slow (the torque prior at the lower end of the search, $\sigma_p$ = 0.032, $\sigma_v$ = 0.042 rad/s), its step model has 49 rad/s, and the mean durations are 0.71 s (step) and 58 s (hold).
+- Over the nine noisy scenarios, the mean force RMSE and off-axis peak are 1.72 and 0.39 N for the multiple model, against 1.84 and 1.01 N for the observer, 1.98 and 0.46 N for the DKF and 1.87 and 1.21 N for the wrench KF.
 
 ### Steps
 
 ![Wrench steps at the tool](results/hold_steps.png)
 
-From 10 to 90 %, the observer rises in 73 to 85 ms and the DKF in 64 to 66 ms, with at most 1.6 % and 0.4 % overshoot.
-The wrench KF rises in 15 to 22 ms on the forces, with 0.8 to 2.1 % overshoot, and in 136 ms on the torque.
+From 10 to 90 %, the observer rises in 138 to 146 ms and the DKF in 102 to 103 ms, with at most 0.6 % overshoot.
+The wrench KF rises in 51 to 68 ms on the forces and 133 ms on the torque, with 3.0 to 4.3 % overshoot.
+The multiple model reaches 10 % after 20 to 33 ms, while its step model takes over, then rises in 21 to 40 ms, with 0.3 to 6.8 % overshoot on the forces and 7.6 % on the torque.
 
-While a force is applied, the wrench KF's estimate is the smoothest, and at the edges of the steps it shows spikes on the axes that have no step; both come from estimating the wrench instead of the joint torques.
-The arm sways under the pushes, which changes the joint torque $J^T F$ of a wrench fixed in the world: the observer and the DKF follow that change with a lag and wander by up to 1.0 N and 0.7 N under −20 N z, while the wrench KF, whose states stay constant, stays within 0.13 N.
-Its prior, though, is set per wrench axis and so is not isotropic in joint space: a step settles at different speeds along the joint directions it spans, and the difference shows on the other axes, up to 3.1 N at the force steps.
-At the torque step the slow torque state lags, and the fast force states take the joint torques meanwhile: up to 8.6 N on $f_y$ and 5.5 N on $f_x$.
-The slow torque also raises its torque RMSE on hold_steps (0.133 N m against 0.100 N m for the DKF), although its force RMSE is the lowest (1.16 N against 1.56 N).
-At the matched tuning the spikes reached 3 N and 1.5 N m; tuned, the torque spikes are smaller (0.09 N m) and the force spikes larger, since the RMSE counts them only for their short duration.
-Off the axis of a step, the observer and the DKF stay within 0.5 N and 0.11 N m.
-Two ways to remove the spikes, neither tried here: the full $S_F = S_d (JJ^T)^{-1}$ of one pose, which makes the wrench KF the DKF at that pose and gives up its separate force and torque bandwidths ([docs/math/04_momentum_wrench_kf.md](../docs/math/04_momentum_wrench_kf.md)), or an objective that also counts the error off the axis of a step.
+At the edges of the steps the wrench KF still shows spikes on the axes that have no step, up to 3.1 N: its prior is set per wrench axis and so is not isotropic in joint space, and a step settles at different speeds along the joint directions it spans ([docs/math/04_momentum_wrench_kf.md](../docs/math/04_momentum_wrench_kf.md#cross-axis-transients)).
+The multiple model's step model has the same bandwidth along every joint direction ([docs/math/06_multiple_model.md](../docs/math/06_multiple_model.md#step-model-prior)), and its largest error on the quiet axes is 0.63 N and 0.057 N m, against 1.04 N and 0.28 N m for the observer and 0.21 N and 0.21 N m for the DKF (clean; 0.67, 1.20 and 0.52 N with noise).
+
+![Probability of the step model](results/step_probability.png)
+
+The step model takes over at every edge of the applied wrench, above 0.5 for 14 to 93 ms, and stays below 0.001 elsewhere, with or without noise, also in free motion.
+
+The arm sways under the pushes, most under −20 N z (0.35 rad/s), which changes the joint torque $J^T F$ of a wrench fixed in the world: the observer and the DKF follow that change with a lag, while the wrench filters' states stay constant. From 0.3 s after its onset, the largest force error under −20 N z is 2.5 N for the observer, 2.0 N for the DKF, 1.4 N for the wrench KF and 0.53 N for the multiple model.
 
 ### Steady-state error
 
 ![Steady-state error of the force steps](results/step_errors.png)
 
 The steady-state error comes from the model error and from the arm's motion.
-The observer and the DKF estimate the joint torque $J^T F$, which changes as the arm moves under a wrench fixed in the world, and they track the change with a lag that their low bandwidth lengthens; the wrench KF estimates the wrench, which stays constant.
-While the arm moves (slow_steps, 0.34 to 0.44 rad/s), its force error is 0.008 to 0.086 N against 0.133 to 0.198 N for the observer and 0.117 to 0.180 N for the DKF, and its torque error 0.026 N m against 0.054 and 0.050 N m.
-The arm also sways under the pushes when it holds, most under −20 N z (0.36 rad/s), where the wrench KF's error is 0.057 N against 0.414 N and 0.374 N.
-Where the arm barely moves (+20 N x, −15 N y at hold), the three settle within 0.075 to 0.103 N of the push; all settle within 0.034 N m of the 2 N m torque.
+The observer and the DKF estimate the joint torque $J^T F$, which changes as the arm moves under a wrench fixed in the world, and they track the change with a lag that their low bandwidth lengthens; the wrench filters estimate the wrench, which stays constant.
+While the arm moves (slow_steps, 0.34 to 0.44 rad/s), the force error is 0.009 to 0.046 N for the wrench KF and 0.036 to 0.051 N for the multiple model, against 0.23 to 0.36 N for the observer and 0.21 to 0.32 N for the DKF; the torque error is 0.020 and 0.003 N m against 0.069 and 0.063 N m.
+Under −20 N z at hold (0.35 rad/s of sway), the wrench filters' errors are 0.178 and 0.142 N, against 0.747 and 0.721 N.
+Where the arm barely moves (+20 N x, −15 N y at hold), all four settle within 0.041 to 0.103 N of the push, and within 0.035 N m of the 2 N m torque.
 
 ### Ramp and impacts
 
 ![Ramp and impacts at the tool](results/hold_ramp_pulses.png)
 
-On the ramp, the force RMSE is 0.26 N for the observer, which lags a ramp of 8.3 N/s by $a/K$ = 0.33 N, 0.21 N for the DKF and 0.11 N for the wrench KF.
-On impacts, the wrench KF reaches 5 N 3 to 6 ms after the onset and 94 to 104 % of the 30 N peak.
-The observer and the DKF reach 5 N after 10 to 12 ms, and 55 to 60 % of the peak for the 30 ms impact, 74 to 80 % for the 50 ms ones and 93 to 96 % for the 100 ms one.
-The short transients near 6.1 s and 6.7 s of the ramp follow jumps of 13 N m and 15 N m of the MPC's shoulder-lift torque within 4 ms: the live estimators show them too.
+On the ramp (8.3 N/s), the force RMSE is 0.40 N for the observer, 0.36 N for the DKF, 0.23 N for the wrench KF and 0.52 N for the multiple model: a ramp is no step, the step model does not take over, and the slow hold model lags it.
+On impacts, the multiple model reaches 86 % of the 30 N peak for the 50 ms impacts and 62 % for the 30 ms one, against 66 and 43 % for the wrench KF and 52 to 53 and 33 to 36 % for the observer and the DKF; of the 100 ms one, the wrench filters reach 98 %, the observer and the DKF 78 and 83 %.
+It detects 5 N after 22 ms, against 17 ms for the observer, 25 ms for the DKF and 21 ms for the wrench KF, and undershoots by about 1 N after the impact.
+The observer's short transients near 5.9 s and 9.0 s of the ramp are in its live estimate too; in the previous recording such transients followed jumps of 13 to 15 N m of the MPC's shoulder-lift torque within 4 ms.
 
 ### Sinusoids
 
 ![Sinusoidal force at the tool](results/hold_sines.png)
 
-The observer and the DKF keep 0.91 and 0.94 of the amplitude at 2 Hz, 0.67 and 0.73 at 5 Hz (−56° and −54°), and 0.40 and 0.45 at 10 Hz.
-The wrench KF keeps 0.97 at 5 Hz (−24°) and 0.86 at 10 Hz (−47°), and its force RMSE on hold_sines is 1.87 N against 3.20 N and 3.16 N.
+| Amplitude ratio / phase | 2 Hz | 5 Hz | 10 Hz |
+| --- | --- | --- | --- |
+| Momentum observer | 0.77 / −42° | 0.45 / −72° | 0.24 / −96° |
+| Momentum DKF | 0.88 / −45° | 0.50 / −97° | 0.18 / −135° |
+| Momentum wrench KF | 0.98 / −34° | 0.71 / −89° | 0.25 / −136° |
+| Momentum wrench KF, IMM | 1.04 / −28° | 0.93 / −60° | 0.05 / −162° |
+
+The multiple model follows the sines up to 5 Hz best, and nearly ignores the 10 Hz one; its force RMSE on hold_sines is the lowest, 3.57 N against 3.71 to 4.19 N.
 
 ### Free motion and motion with contact
 
@@ -153,11 +139,18 @@ The wrench KF keeps 0.97 at 5 Hz (−24°) and 0.86 at 10 Hz (−47°), and its 
 
 ![Wrench while the arm moves](results/motion_interaction.png)
 
-With exact joint samples, all three read less than 0.3 N RMS in free motion.
-In fast_free the observer reads up to 1.0 N, once per period of the motion: its 32 Hz velocity filter delays the momentum ([docs/math/01_momentum_model.md](../docs/math/01_momentum_model.md)), and with a 95 Hz filter the same observer reads 0.08 N RMS and at most 0.21 N.
-The wrench KF shows short peaks of 0.3 to 0.5 N at the joint reversals, where MuJoCo's friction differs from the model's tanh law, and its fast force response passes them.
-The MuJoCo plant differs from the estimators' model mostly by the armature and the shape of the Coulomb friction, so this does not test robustness to model errors: the friction and inertia errors of a real arm will dominate it.
-While the arm moves, the steps and sines are estimated as well as at rest, and the wrench KF settles closer (see the steady-state error above).
+With exact joint samples, all four read less than 0.3 N RMS in free motion.
+In fast_free the observer reads up to 0.86 N, once per period of the motion: its 27 Hz velocity filter delays the momentum ([docs/math/01_momentum_model.md](../docs/math/01_momentum_model.md)).
+With noise, the multiple model reads 0.08 to 0.10 N RMS and at most 0.25 N, against 0.16 to 0.37 N RMS and up to 1.31 N for the others.
+The MuJoCo plant differs from the estimators' model mostly by the armature and the shape of the Coulomb friction; the model-error replays below test larger errors.
+While the arm moves, the steps and sines are estimated as well as at rest, and the wrench filters settle closer (see the steady-state error above).
+
+### Model errors
+
+With the estimators' friction and armature scaled by 0.5 or 1.5 (noisy replay), the force RMSE of the contact scenarios changes by 0.13 N or less.
+In free motion the model error shows: in fast_free the observer, the DKF and the wrench KF read 0.62 to 0.82 N RMS and up to 1.90 to 2.43 N, the multiple model 0.33 to 0.37 N RMS and up to 0.58 to 0.69 N.
+Its slow hold model passes less of the error torques that change with the motion, and the step model does not take them for a contact.
+The table is in [results/results.md](results/results.md#robustness-to-model-errors-noisy-force-rmse--largest-off-axis-force-error-n).
 
 ### Noise
 
@@ -168,18 +161,19 @@ While the arm moves, the steps and sines are estimated as well as at rest, and t
 The filters differ most in how noise passes (derivations in [docs/math/05_comparison.md](../docs/math/05_comparison.md)): the observer passes momentum noise at its gain, the Kalman filters roll it off.
 With the assumed sensor noise:
 
-- Tuned, the force noise at rest is 0.39 N for the observer, 0.40 N for the DKF and 0.72 N for the faster wrench KF, which has the lowest force RMSE in the five contact scenarios (1.39 N on hold_steps against 1.62 N and 1.68 N) and the highest on the ramp and in free motion (0.72 to 0.74 N against 0.39 to 0.49 N).
-- At the same bandwidth, the DKF is 3.2 times less noisy than the observer and the wrench KF 2.2 times (100 rad/s: 2.66, 0.84 and 1.19 N).
-- At the same noise, the Kalman filters are faster along the sweep, the DKF by 2.0 to 3.4 times and the wrench KF by 1.3 to 2.7 times, most at low bandwidth: the observer at 25 rad/s rises in 84 ms with 0.67 N of noise, the DKF at 100 rad/s in 21 ms with 0.84 N.
-- The wrench KF at matched settings is noisier than the DKF at the same rise time (1.19 N against 0.84 N at 21 ms). A linearized model of both filters at the home pose gives the same ratio (0.79 N against 0.55 N) and puts the difference in the velocity noise, which enters the momentum as $M n_v$ (0.75 N against 0.49 N), not in the torque noise (0.22 N against 0.23 N): the wrench KF's prior is not isotropic in joint space, and neither is this noise. Tuned, it lies below the DKF's curve: 0.72 N at a 22 ms rise, against 0.79 N for the matched DKF.
-- The tuned observer and DKF lie above their matched curves, because a step's rise and the noise at rest do not show all the objective counts: the tuned DKF is nearly as quiet in the four quiet scenarios as the matched DKF at 50 rad/s (objective 1.03 against 0.97) and as accurate in the five contact scenarios as at 70 rad/s (3.42 against 3.42).
-- The DKF tuned from the noise model trades worse on this plane than the matched DKF ($S_p$ = 0): 1.66 N against about 0.9 N at a 20 ms rise. Any $S_p$ slows the disturbance estimate; the velocity filter also colors the momentum noise that the noise model takes as white, which likely adds to the difference.
+- Tuned, the force noise at rest is 0.22 N for the observer, 0.16 N for the DKF, 0.21 N for the wrench KF and 0.09 N for the multiple model, which also rises fastest (27 ms against 68 to 145 ms on +20 N x): its fast model is on only after a change, so it is not limited to the trade-off of a single filter.
+- At the same bandwidth, the DKF is 3.2 times less noisy than the observer and the wrench KF 2.3 times (100 rad/s: 2.64, 0.83 and 1.15 N).
+- At the same noise, the Kalman filters are faster, most at low bandwidth: the observer at 25 rad/s rises in 84 ms with 0.67 N of noise, the DKF at 100 rad/s in 21 ms with 0.83 N.
+- The wrench KF at matched settings is noisier than the DKF at the same rise time (1.15 N against 0.83 N at 21 ms). A linearized model of both filters at the home pose puts the difference in the velocity noise, which enters the momentum as $M n_v$, not in the torque noise: the wrench KF's prior is not isotropic in joint space, and neither is this noise. Tuned, it lies on the DKF's curve (0.21 N at 68 ms).
+- The tuned observer lies below its matched curve: its 27 Hz velocity filter also filters the noise, against 100 Hz in the sweep.
+- The DKF tuned from the noise model trades worse on this plane than the matched DKF ($S_p$ = 0): 1.63 N at 19 ms against 0.83 N at 21 ms. Any $S_p$ slows the disturbance estimate; the velocity filter also colors the momentum noise that the noise model takes as white, which likely adds to the difference.
 
-Without sensor noise the wrench KF also has the lowest force RMSE in every scenario with contact (1.16 N on hold_steps against 1.56 N for the DKF and 1.63 N for the observer); the observer and the DKF are close, except on the ramp (0.26 N against 0.21 N) and in fast_free (0.27 N against 0.08 N).
+Without sensor noise the multiple model has the lowest force RMSE on the steps and the sines (1.85 to 1.86 N and 3.52 to 3.57 N), the observer on the impacts (3.57 N) and the wrench KF on the ramp (0.23 N).
 
 ### Compute
 
-One update, including the dynamics (CRBA, Coriolis matrix, gravity, Jacobian), in the replay on an ARM64 virtual machine: 6.0 µs median and 18 µs at the 99th percentile for the observer, 8.4 µs and 28 µs for the DKF, 6.1 µs and 23 µs for the wrench KF.
+One update, including the dynamics (CRBA, Coriolis matrix, gravity, Jacobian), in the replay on an ARM64 virtual machine: median and 99th percentile 6.1 and 18 µs for the observer, 8.5 and 28 µs for the DKF, 6.2 and 23 µs for the wrench KF, and 9.5 and 30 µs for the multiple model, which runs two wrench filters.
+
 
 ## Running It
 
@@ -190,7 +184,7 @@ source <workspace>/install/setup.bash
 cd <workspace>/src/external_force_estimator/benchmark
 python3 run_ur5_benchmark.py                          # every scenario, about 1 min each, into data/
 python3 run_ur5_benchmark.py --scenarios hold_steps   # or some of them
-python3 tune_ur5_estimators.py                        # optional: tunes every estimator, about 15 min on 5 workers
+python3 tune_ur5_estimators.py                        # optional: tunes every estimator, about 40 min on 5 workers
 python3 analyze_ur5_benchmark.py                      # replays, metrics and figures into results/
 ```
 
@@ -214,5 +208,6 @@ It writes `out/run_<controller>.csv` per estimator: `t`, the update time `update
 
 - Simulation only: the plant is close to the estimators' model, and the sensor noise is assumed white and independent. Hardware tests with a reference force sensor are still to do.
 - One noise seed per scenario for the analysis and one for the tuning; the tuning holds for its objective and its assumed noise only, and the sweep covers hold_steps only.
+- The objective weighs the off-axis peak as much as the RMSE; a lower weight gives faster estimators with larger transients (the RMSE-only tuning: rises of 15 to 85 ms, off-axis peaks up to 10 N).
 - A single contact at the tool: no contact on the links, no singular configuration.
 - Steps while moving fast are left out: pushed by them, the fast motion reached the box of the MPC's scene, which the MPC keeps the arm away from, and showed one more large disturbance that the applied wrench does not explain.

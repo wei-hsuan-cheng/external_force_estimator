@@ -14,7 +14,8 @@ Each estimator is a standalone controller: it claims joint states and no command
 
 The package depends on Pinocchio and ros2_control only, and reads the robot URDF at runtime.
 Each estimator has a page, [docs/momentum_observer.md](docs/momentum_observer.md), [docs/momentum_dkf.md](docs/momentum_dkf.md) and [docs/momentum_wrench_kf.md](docs/momentum_wrench_kf.md), and the derivations are in [docs/math/](docs/math/README.md).
-The [UR5 benchmark](benchmark/README.md) compares them in MuJoCo under an assumed sensor noise: at the same bandwidth, the DKF is 3.2 times less noisy than the observer and the wrench KF 2.2 times; each tuned for the lowest wrench error, the observer and the DKF end up alike, and the wrench KF, whose force and torque bandwidths can differ, has an 18 % lower error and settles closer while the arm moves, at the cost of transients on the other axes at wrench steps.
+The [UR5 benchmark](benchmark/README.md) compares them in MuJoCo under an assumed sensor noise: at the same bandwidth, the DKF is 3.2 times less noisy than the observer and the wrench KF 2.3 times.
+Each tuned for the lowest wrench error and transients on the axes without a wrench, the wrench KF as a multiple model has the lowest of both (1.72 and 0.39 N over the nine scenarios, against 1.84 to 1.98 and 0.46 to 1.21 N), the least noise and the fastest steps; the single wrench KF settles closer than the observer and the DKF while the arm moves, but leaves transients on the other axes at wrench steps.
 
 
 ## Build

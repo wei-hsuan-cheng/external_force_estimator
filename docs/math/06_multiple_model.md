@@ -130,7 +130,7 @@ $$
 for a momentum gain $k_{1,j}$ well below the sampling rate: the faster filter predicts the larger innovations.
 While the wrench is constant, the innovations of both filters are about the measurement noise, and the hold filter, of smaller $S_j$, has the larger likelihood.
 At a step, the hold filter's innovations grow past its $S_j$ for several updates while the faster step filter keeps them within its own, and the step model takes over until the estimate has settled.
-The covariances differ by about $(k_{1,step} - k_{1,hold})\,h$, around 0.1 at 1 kHz, so a single update weighs little, and the switch takes some tens of updates.
+The covariances differ by about $(k_{1,step} - k_{1,hold})\,h$, below 0.07 at 1 kHz for $\omega_s$ = 49 rad/s and $S_p = 0$, so a single update weighs little, and the switch takes some tens of updates.
 A hold model faster than the step model along some joint direction predicts the larger innovations there, wins after steps instead of at rest, and keeps the step model on while the wrench is constant.
 
 
@@ -154,7 +154,7 @@ Consistency tests such as the normalized estimation error squared [9] check the 
 - On maneuvering targets, an IMM of two or three filters was as good as or better than input estimation, which runs about twenty [2].
 - Surveys collect its applications [3] and the theory of multiple-model estimation, with the IMM among its most cost-effective forms [4].
 - On robots: an IMM tracks the contact transitions of a force-controlled compliant motion [10]; an IMM Kalman filter detects the contact mode of a legged robot while estimating its state, better than a single-model estimator [11]; and an IMM over the momentum and the external force of a quadruped detected 85 of 89 collisions with 1 false positive, against 4 to 69 false positives for the other methods compared, at a delay of 14.8 ms against 13.4 ms for the fastest [12].
-- The UR5 benchmark compares it with the single wrench filter, the DKF and the momentum observer ([benchmark](../../benchmark/README.md#results)).
+- On the UR5 benchmark, each estimator tuned for the same objective, it has the lowest mean force error and off-axis peak over nine scenarios (1.72 and 0.39 N, against 1.84 to 1.98 and 0.46 to 1.21 N for the single wrench filter, the DKF and the momentum observer), the least noise at rest (0.09 N against 0.16 to 0.22 N) and the fastest steps, and the least error under a model error in fast free motion ([benchmark](../../benchmark/README.md#results)). It lags a slow ramp, which does not switch the step model on, and nearly ignores a 10 Hz force.
 
 
 ## References

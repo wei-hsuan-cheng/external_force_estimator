@@ -401,7 +401,7 @@ def figure_ramp_pulses(ramp, ramp_runs, pulses, pulse_runs, path):
         plot_series(ax, ramp, ramp_runs, k, (3.0, 13.0), label_truth=k == 0)
         style(ax, f'{AXIS[k]} [N]', 'time [s]' if k == 2 else None)
     axes[0, 0].set_title('Ramp to 25 N and back', fontsize=9, color=TEXT)
-    axes[0, 0].legend(frameon=False, fontsize=8, loc='upper left')
+    axes[0, 0].legend(frameon=False, fontsize=8, loc='lower center')
     for ax, (start, width) in zip(axes[:, 1], [scenarios.PULSES[0], scenarios.PULSES[2]]):
         plot_series(ax, pulses, pulse_runs, 0, (start - 0.03, start + width + 0.12), label_truth=False)
         style(ax, '$f_x$ [N]', 'time [s]')
@@ -421,7 +421,9 @@ def figure_sines(s, runs, metrics, path):
         plot_series(ax, s, runs, 0, (end - min(2.0 / f, 1.0), end), label_truth=i == 0)
         style(ax, '$f_x$ [N]' if i == 0 else None, 'time [s]')
         ax.set_title(label, fontsize=9, color=TEXT)
-    fig.axes[0].legend(frameon=False, fontsize=7, loc='upper center')
+    handles, labels = fig.axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=8, ncol=len(handles), loc='upper center',
+               bbox_to_anchor=(0.5, 0.955))
     frequencies = np.logspace(math.log10(0.3), math.log10(15.0), 200)
     w = 2 * math.pi * frequencies
     amp, phase = fig.add_subplot(grid[1, :2]), fig.add_subplot(grid[1, 2:])
@@ -444,7 +446,7 @@ def figure_sines(s, runs, metrics, path):
     amp.legend(frameon=False, fontsize=8, loc='lower left')
     fig.suptitle('10 N sinusoidal force at the tool while holding: tracking and frequency response', fontsize=11,
                  color=TEXT)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
@@ -479,19 +481,20 @@ SWEEP_STYLE = {
     'Momentum observer': dict(color=ESTIMATORS[0][3], ls='-', offset=(4, 6), ha='left'),
     'Momentum DKF': dict(color=ESTIMATORS[1][3], ls='-', offset=(-6, -11), ha='right'),
     'Momentum DKF, noise model': dict(color=ESTIMATORS[1][3], ls='--', mfc='white', offset=(12, -3), ha='left',
-                                      moved={'S_d 1': ((0, -14), 'center')}),  # clear of the tuned stars
-    'Momentum wrench KF': dict(color=ESTIMATORS[2][3], ls='-', offset=(-7, 5), ha='right'),
+                                      moved={'S_d 1': ((0, -14), 'center'), 'S_d 0.1': ((0, 8), 'center')}),
+    'Momentum wrench KF': dict(color=ESTIMATORS[2][3], ls='-', offset=(-7, 5), ha='right',
+                               moved={'25 rad/s': ((0, 7), 'center')}),  # labels moved clear of the tuned stars
 }
 TUNED_LABEL = {  # label, offset [points], alignment of the tuned estimators on the trade-off plot
     'Momentum observer': ('observer, tuned', (8, 6), 'left'),
-    'Momentum DKF': ('DKF, tuned', (0, 9), 'center'),
-    'Momentum wrench KF': ('wrench KF, tuned', (9, -13), 'left'),
+    'Momentum DKF': ('DKF, tuned', (10, -10), 'left'),
+    'Momentum wrench KF': ('wrench KF, tuned', (-10, -12), 'right'),
     'Momentum wrench KF, IMM': ('wrench KF IMM, tuned', (9, 3), 'left'),
 }
 
 
 def figure_tradeoff(sweep, tuned, path):
-    fig, ax = plt.subplots(figsize=(7.5, 5))
+    fig, ax = plt.subplots(figsize=(9, 6))
     for family, points in sweep.items():
         st = SWEEP_STYLE[family]
         x = [p['rise_ms'] for p in points]

@@ -28,8 +28,8 @@ bench_momentum_observer:
            0.05509270125428674, 0.05505003797180893, 0.05500060975614974]
       fv: [0.1798247352596907, 0.20271923643854167, 0.1791537671426482,
            0.17972699088839467, 0.1798186650960352, 0.1799913830389481]
-    observerGains: [25.13, 25.13, 25.13, 25.13, 25.13, 25.13]
-    velocityFilterCutoffHz: 31.97
+    observerGains: [14.39, 14.39, 14.39, 14.39, 14.39, 14.39]
+    velocityFilterCutoffHz: 27.11
     jointTorqueStdDev: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
     dampingMin: 0.01
     dampingHigh: 0.5
@@ -54,12 +54,12 @@ bench_momentum_dkf:
            0.05509270125428674, 0.05505003797180893, 0.05500060975614974]
       fv: [0.1798247352596907, 0.20271923643854167, 0.1791537671426482,
            0.17972699088839467, 0.1798186650960352, 0.1799913830389481]
-    momentumProcessNoise: [8.817e-5, 8.817e-5, 8.817e-5, 8.817e-5, 8.817e-5, 8.817e-5]
+    momentumProcessNoise: [1.670e-4, 1.670e-4, 1.670e-4, 1.670e-4, 1.670e-4, 1.670e-4]
     disturbanceProcessNoise: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1]  # the scale: the tuning sets the other noises against it
-    momentumMeasurementStdDev: [1.454e-3, 1.454e-3, 1.454e-3, 1.454e-3, 1.454e-3, 1.454e-3]
-    velocityStdDev: [3.995e-4, 3.995e-4, 3.995e-4, 3.995e-4, 3.995e-4, 3.995e-4]
+    momentumMeasurementStdDev: [1.208e-2, 1.208e-2, 1.208e-2, 1.208e-2, 1.208e-2, 1.208e-2]
+    velocityStdDev: [2.143e-4, 2.143e-4, 2.143e-4, 2.143e-4, 2.143e-4, 2.143e-4]
     initialDisturbanceStdDev: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-    velocityFilterCutoffHz: 94.76
+    velocityFilterCutoffHz: 128.0
     jointTorqueStdDev: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
     dampingMin: 0.01
     dampingHigh: 0.5
@@ -85,13 +85,13 @@ bench_momentum_wrench_kf:
       fv: [0.1798247352596907, 0.20271923643854167, 0.1791537671426482,
            0.17972699088839467, 0.1798186650960352, 0.1799913830389481]
     forceProcessNoise: 1.25  # the scale: the tuning sets the other noises against it
-    torqueProcessNoise: 2.829e-4
-    momentumProcessNoise: [7.774e-7, 7.774e-7, 7.774e-7, 7.774e-7, 7.774e-7, 7.774e-7]
-    momentumMeasurementStdDev: [4.945e-5, 4.945e-5, 4.945e-5, 4.945e-5, 4.945e-5, 4.945e-5]
-    velocityStdDev: [1.455e-3, 1.455e-3, 1.455e-3, 1.455e-3, 1.455e-3, 1.455e-3]
+    torqueProcessNoise: 4.701e-3
+    momentumProcessNoise: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    momentumMeasurementStdDev: [7.087e-3, 7.087e-3, 7.087e-3, 7.087e-3, 7.087e-3, 7.087e-3]
+    velocityStdDev: [7.310e-3, 7.310e-3, 7.310e-3, 7.310e-3, 7.310e-3, 7.310e-3]
     initialForceStdDev: 10.0
     initialTorqueStdDev: 1.0
-    velocityFilterCutoffHz: 187.7
+    velocityFilterCutoffHz: 179.2
     sigmaMinThreshold: 0.03
     topic: /benchmark/momentum_wrench_kf/wrench
     publishRate: 1000.0
@@ -113,18 +113,18 @@ bench_momentum_wrench_imm:
       fv: [0.1798247352596907, 0.20271923643854167, 0.1791537671426482,
            0.17972699088839467, 0.1798186650960352, 0.1799913830389481]
     forceProcessNoise: 1.25  # the scale: the tuning sets the other noises against it
-    torqueProcessNoise: 0.13
-    momentumProcessNoise: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    momentumMeasurementStdDev: [1.6e-2, 1.6e-2, 1.6e-2, 1.6e-2, 1.6e-2, 1.6e-2]
-    velocityStdDev: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    torqueProcessNoise: 1.0e-6  # the lower end of the search
+    momentumProcessNoise: [3.162e-4, 3.162e-4, 3.162e-4, 3.162e-4, 3.162e-4, 3.162e-4]
+    momentumMeasurementStdDev: [3.2e-2, 3.2e-2, 3.2e-2, 3.2e-2, 3.2e-2, 3.2e-2]
+    velocityStdDev: [4.209e-2, 4.209e-2, 4.209e-2, 4.209e-2, 4.209e-2, 4.209e-2]
     initialForceStdDev: 10.0
     initialTorqueStdDev: 1.0
-    velocityFilterCutoffHz: 100.0
+    velocityFilterCutoffHz: 96.77
     multipleModel:
       enabled: true
-      stepBandwidth: 150.0
-      stepMeanDuration: 0.05
-      holdMeanDuration: 1.0
+      stepBandwidth: 49.19
+      stepMeanDuration: 0.7071
+      holdMeanDuration: 57.74
     sigmaMinThreshold: 0.03
     topic: /benchmark/momentum_wrench_imm/wrench
     publishRate: 1000.0

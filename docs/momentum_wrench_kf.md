@@ -54,7 +54,7 @@ To match a DKF of $S_d$ near a working configuration, average $S_d\,(JJ^T)^{-1}$
 - A world-fixed wrench: the DKF's joint torque $J_W^T F$ changes as the arm moves and its estimate lags it; the wrench filter's state does not change.
 - One wrench at one frame: the wrench filter has no projection residual, so it cannot flag a contact away from the end effector, which biases the wrench; on a 6-joint arm $J$ is square and no estimator can tell from the joint torques alone. The DKF's external joint torque does not assume the contact location.
 - Size: $n + 6$ states against $2n$, the same for a 6-joint arm.
-- Tuning: a diagonal $S_F$ is not isotropic in joint space, so the bandwidth differs between joint directions; on the UR5 this gives transients on the other axes at a wrench step and more noise than the DKF at the same rise time, and tuned for the lowest error, a slow torque estimate whose steps the force estimate takes at first ([benchmark](../benchmark/README.md#steps)); the [multiple model](#multiple-model) removes these transients.
+- Tuning: a diagonal $S_F$ is not isotropic in joint space, so the bandwidth differs between joint directions; on the UR5 this gives transients on the other axes at a wrench step and more noise than the DKF at the same rise time, and tuned for the lowest RMSE, a slow torque estimate whose steps the force estimate takes at first; the [multiple model](#multiple-model) removes these transients ([benchmark](../benchmark/README.md#steps)).
 
 
 ## Multiple Model
