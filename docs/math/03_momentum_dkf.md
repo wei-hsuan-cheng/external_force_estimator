@@ -3,6 +3,10 @@
 The momentum disturbance Kalman filter (DKF) [1, 2, 3] appends the external joint torque to the state of the [momentum model](01_momentum_model.md) as a random walk, and estimates both with a linear Kalman filter.
 Implementation: [momentum_kalman_filter.cpp](../../src/momentum_kalman_filter.cpp) and [momentum_dkf_estimator.cpp](../../src/momentum_dkf_estimator.cpp); usage: [momentum_dkf.md](../momentum_dkf.md).
 
+![Block diagram of the momentum DKF](../figures/momentum_dkf.svg)
+
+Drawn as its continuous-time equivalent: the prediction integrates the momentum model, and the innovation $e$ corrects the momentum and drives the disturbance through the Kalman gains; the code runs the discrete recursion below.
+
 
 ## State-Space Model
 

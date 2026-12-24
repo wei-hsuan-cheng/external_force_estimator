@@ -3,6 +3,10 @@
 The generalized momentum observer [1, 2] estimates the external joint torque as a first-order low-pass of it, from the [momentum model](01_momentum_model.md).
 Implementation: [momentum_observer.cpp](../../src/momentum_observer.cpp); usage: [momentum_observer.md](../momentum_observer.md).
 
+![Block diagram of the momentum observer](../figures/momentum_observer.svg)
+
+The residual $r$ is the momentum that the integral of the known input and of $r$ itself does not explain, times $K_O$.
+
 
 ## Residual
 

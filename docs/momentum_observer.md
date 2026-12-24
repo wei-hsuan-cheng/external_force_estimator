@@ -4,6 +4,10 @@
 It needs the joint positions, velocities and motor torques only, and no joint acceleration.
 The implementation is [momentum_observer.cpp](../src/momentum_observer.cpp); the derivations are in [math/](math/README.md), parts [1](math/01_momentum_model.md) and [2](math/02_momentum_observer.md).
 
+![Block diagram of the momentum observer](figures/momentum_observer.svg)
+
+The inputs $y$ and $u$ come from the joint states ([block diagram](math/01_momentum_model.md)).
+
 
 ## Model
 

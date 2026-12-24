@@ -4,6 +4,10 @@ A slow, quiet wrench Kalman filter ([part 4](04_momentum_wrench_kf.md)) holds a 
 The multiple-model option (`multipleModel.enabled`) runs two wrench filters, a slow hold model and a fast step model with the same bandwidth along every joint direction, and weighs them by how well each predicts the momentum: the interacting multiple model (IMM) estimator [1], which behaves as a self-adjusting variable-bandwidth filter [3, 4].
 Implementation: [interacting_multiple_model.cpp](../../src/interacting_multiple_model.cpp) and [momentum_wrench_kf_estimator.cpp](../../src/momentum_wrench_kf_estimator.cpp); usage: [momentum_wrench_kf.md](../momentum_wrench_kf.md#multiple-model).
 
+![Block diagram of the multiple-model wrench filter](../figures/multiple_model.svg)
+
+Each update mixes the filters' last estimates, runs every filter on the momentum, weighs the models by the likelihood of their innovations, and combines them ([Recursion](#recursion)).
+
 
 ## Model Set
 

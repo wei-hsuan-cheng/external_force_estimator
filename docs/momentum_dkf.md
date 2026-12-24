@@ -4,6 +4,10 @@
 It uses the same model, inputs and wrench projection as the [momentum observer](momentum_observer.md), and needs no joint acceleration either.
 The implementation is [momentum_dkf_estimator.cpp](../src/momentum_dkf_estimator.cpp) and [momentum_kalman_filter.cpp](../src/momentum_kalman_filter.cpp); the derivations are in [math/](math/README.md), part [3](math/03_momentum_dkf.md).
 
+![Block diagram of the momentum DKF](figures/momentum_dkf.svg)
+
+The inputs $y$ and $u$ come from the joint states ([block diagram](math/01_momentum_model.md)); the filter is drawn as its continuous-time equivalent.
+
 
 ## Model
 

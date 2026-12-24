@@ -4,6 +4,10 @@ Every estimator of this package observes the same equation: the generalized mome
 This part derives it, and how the joint torque relates to a wrench at the end effector.
 Notation is in the [reading guide](README.md#notation).
 
+![Block diagram: the measured momentum, the known input and the Jacobian](../figures/momentum_model.svg)
+
+From the joint states, every estimator gets the measured momentum $y$, the known input $u$ and the Jacobian $J_W$; the estimators differ only in the block on the right.
+
 
 ## Arm Dynamics
 

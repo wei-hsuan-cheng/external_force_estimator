@@ -4,6 +4,10 @@
 It uses the model and inputs of the [momentum observer](momentum_observer.md) and the filter of the [momentum DKF](momentum_dkf.md), with the wrench in place of the external joint torque.
 The implementation is [momentum_wrench_kf_estimator.cpp](../src/momentum_wrench_kf_estimator.cpp); the derivations are in [math/](math/README.md), parts [4](math/04_momentum_wrench_kf.md) and [6](math/06_multiple_model.md).
 
+![Block diagram of the momentum wrench Kalman filter](figures/momentum_wrench_kf.svg)
+
+The inputs $y$, $u$ and $J_W$ come from the joint states ([block diagram](math/01_momentum_model.md)); the filter is drawn as its continuous-time equivalent.
+
 
 ## Model
 
@@ -67,6 +71,9 @@ $$
 
 with $\omega_s$ `stepBandwidth` and a small $\delta$ set by `sigmaMinThreshold`: the momentum noise mapped to the wrench, the same bandwidth $\omega_s$ along every joint direction, and no transient on the other axes at a step ([math](math/06_multiple_model.md#step-model-prior)).
 Each update, the filters start from a mix of both estimates, update on the momentum, and are weighed by the likelihood of their innovations; the output is the probability-weighted sum of the two.
+
+![Block diagram of the multiple-model wrench filter](figures/multiple_model.svg)
+
 A constant wrench is estimated by the quiet hold model, and a change by the step model until it has settled.
 The hold model must be slower than the step model along every joint direction: with `forceProcessNoise` and `torqueProcessNoise` low, and `stepBandwidth` above their bandwidths.
 The probability of the step model is exported as `diagnostics.step_probability`.

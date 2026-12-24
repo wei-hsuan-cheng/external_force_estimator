@@ -3,6 +3,10 @@
 The momentum wrench Kalman filter [1, 2] estimates the end-effector wrench directly, as the random-walk state of the filter of [part 3](03_momentum_dkf.md) with $G = J_W^T$.
 Implementation: [momentum_wrench_kf_estimator.cpp](../../src/momentum_wrench_kf_estimator.cpp) and [momentum_kalman_filter.cpp](../../src/momentum_kalman_filter.cpp); usage: [momentum_wrench_kf.md](../momentum_wrench_kf.md).
 
+![Block diagram of the momentum wrench Kalman filter](../figures/momentum_wrench_kf.svg)
+
+The filter of [part 3](03_momentum_dkf.md) with the wrench as the disturbance state, fed back through $J_W(q)^T$, drawn as its continuous-time equivalent.
+
 
 ## Model
 
