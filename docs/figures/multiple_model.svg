@@ -6,7 +6,6 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-24T10:04:20.340166</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -294,8 +293,8 @@ z
     </g>
    </g>
    <g id="text_2">
-    <!-- $\bar c_j = \sum_i \pi_{ij}\,\mu_i$ -->
-    <g style="fill: #0b0b0b" transform="translate(55.98 135.3192) scale(0.12 -0.12)">
+    <!-- $\bar c_j = \sum_i\;\pi_{ij}\,\mu_i$ -->
+    <g style="fill: #0b0b0b" transform="translate(54.3 135.3192) scale(0.12 -0.12)">
      <defs>
       <path id="Cmr10-83" d="M 441 3553 
 L 441 3775 
@@ -564,11 +563,11 @@ z
      <use xlink:href="#Cmr10-29" transform="translate(101.716951 0.674479)"/>
      <use xlink:href="#Cmex10-33" transform="translate(199.402555 104)"/>
      <use xlink:href="#Cmmi10-37" transform="translate(256.402555 -101.010938) scale(0.7)"/>
-     <use xlink:href="#Cmmi10-24" transform="translate(332.51193 0.674479)"/>
-     <use xlink:href="#Cmmi10-37" transform="translate(389.494352 -14.325483) scale(0.7)"/>
-     <use xlink:href="#Cmmi10-69" transform="translate(413.591032 -14.325483) scale(0.7)"/>
-     <use xlink:href="#Cmmi10-20" transform="translate(464.757792 0.674479)"/>
-     <use xlink:href="#Cmmi10-37" transform="translate(524.96287 -14.325483) scale(0.7)"/>
+     <use xlink:href="#Cmmi10-24" transform="translate(360.29001 0.674479)"/>
+     <use xlink:href="#Cmmi10-37" transform="translate(417.272431 -14.325483) scale(0.7)"/>
+     <use xlink:href="#Cmmi10-69" transform="translate(441.369111 -14.325483) scale(0.7)"/>
+     <use xlink:href="#Cmmi10-20" transform="translate(492.535871 0.674479)"/>
+     <use xlink:href="#Cmmi10-37" transform="translate(552.740949 -14.325483) scale(0.7)"/>
     </g>
    </g>
    <g id="text_3">
@@ -1181,8 +1180,8 @@ z
     </g>
    </g>
    <g id="text_8">
-    <!-- $\hat F = \sum_j \mu_j\,\hat F_j$ -->
-    <g style="fill: #0b0b0b" transform="translate(592.32 206.3496) scale(0.12 -0.12)">
+    <!-- $\hat F = \sum_j\;\mu_j\,\hat F_j$ -->
+    <g style="fill: #0b0b0b" transform="translate(590.64 206.3496) scale(0.12 -0.12)">
      <defs>
       <path id="Cmmi10-42" d="M 300 0 
 Q 238 0 238 84 
@@ -1248,11 +1247,11 @@ z
      <use xlink:href="#Cmr10-29" transform="translate(91.281307 0.674479)"/>
      <use xlink:href="#Cmex10-33" transform="translate(188.966911 104)"/>
      <use xlink:href="#Cmmi10-69" transform="translate(240.966911 -101.010938) scale(0.7)"/>
-     <use xlink:href="#Cmmi10-20" transform="translate(322.076286 0.674479)"/>
-     <use xlink:href="#Cmmi10-69" transform="translate(382.281364 -14.325483) scale(0.7)"/>
-     <use xlink:href="#Cmr10-7c" transform="translate(452.737187 27.674479)"/>
-     <use xlink:href="#Cmmi10-42" transform="translate(433.448124 0.674479)"/>
-     <use xlink:href="#Cmmi10-69" transform="translate(508.733665 -14.325483) scale(0.7)"/>
+     <use xlink:href="#Cmmi10-20" transform="translate(349.854366 0.674479)"/>
+     <use xlink:href="#Cmmi10-69" transform="translate(410.059444 -14.325483) scale(0.7)"/>
+     <use xlink:href="#Cmr10-7c" transform="translate(480.515266 27.674479)"/>
+     <use xlink:href="#Cmmi10-42" transform="translate(461.226204 0.674479)"/>
+     <use xlink:href="#Cmmi10-69" transform="translate(536.511745 -14.325483) scale(0.7)"/>
     </g>
    </g>
    <g id="text_9">

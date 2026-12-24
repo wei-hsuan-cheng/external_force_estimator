@@ -81,7 +81,7 @@ class Diagram:
         self.text(x0 + 0.12, y1 - 0.12, title, ha='left', va='top', fs=11, color=MUTED)
 
     def save(self, path, png):
-        self.fig.savefig(path, facecolor=BG)
+        self.fig.savefig(path, facecolor=BG, metadata={'Date': None})  # no timestamp: unchanged figures diff empty
         if png:
             self.fig.savefig(Path(png) / (Path(path).stem + '.png'), dpi=110, facecolor=BG)
         plt.close(self.fig)
@@ -222,12 +222,12 @@ def multiple_model(path, png, models):
     d = Diagram(17.6, height)
     span = (rows[-1] - 0.85, rows[0] + 0.85)
     middle = 0.5 * (span[0] + span[1])
-    mixing = d.block(2.0, middle, 2.6, span[1] - span[0], ['mixing', r'$\bar c_j = \sum_i \pi_{ij}\,\mu_i$',
+    mixing = d.block(2.0, middle, 2.6, span[1] - span[0], ['mixing', r'$\bar c_j = \sum_i\;\pi_{ij}\,\mu_i$',
                                                             r'$\mu_{i|j} = \pi_{ij}\,\mu_i\,/\,\bar c_j$',
                                                             r'$\hat z_{0j},\ P_{0j}$'], fs=12, gap=0.74)
     combine = d.block(14.0, middle, 3.0, span[1] - span[0],
                       ['model probabilities', r'$\mu_j \propto \Lambda_j\,\bar c_j$', '', 'combination',
-                       r'$\hat F = \sum_j \mu_j\,\hat F_j$'], fs=12, gap=0.62)
+                       r'$\hat F = \sum_j\;\mu_j\,\hat F_j$'], fs=12, gap=0.62)
     for j, (y, (name, prior)) in enumerate(zip(rows, models)):
         f = d.block(7.65, y, 5.3, 1.25, [name, prior], fs=12, tint=TINT['imm'], gap=0.55)
         d.wire((mixing['r'][0], y), f['l'])
