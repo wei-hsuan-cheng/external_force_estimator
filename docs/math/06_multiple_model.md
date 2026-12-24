@@ -204,6 +204,7 @@ A hold model faster than the step model along some joint direction predicts the 
 
 The ramp model is isotropic, like the step model, so its larger innovation covariance counts along every joint direction, while the lag of the hold model counts only along the direction of the change: it takes over when that lag is large against the momentum noise.
 On a sinusoid the models alternate: the ramp model fits best near the zero crossings, where the rate is largest, and the step or hold model near the peaks, where the rate is zero and the curvature largest.
+Error torques of the model that change smoothly with the motion look like a ramp of the wrench as well, so the ramp model passes more of them than the hold model ([Evidence](#evidence)).
 
 
 ## Scoring the Transients
@@ -227,7 +228,8 @@ Consistency tests such as the normalized estimation error squared [9] check the 
 - Surveys collect its applications [3] and the theory of multiple-model estimation, with the IMM among its most cost-effective forms [4].
 - On robots: an IMM tracks the contact transitions of a force-controlled compliant motion [10]; an IMM Kalman filter detects the contact mode of a legged robot while estimating its state, better than a single-model estimator [11]; and an IMM over the momentum and the external force of a quadruped detected 85 of 89 collisions with 1 false positive, against 4 to 69 false positives for the other methods compared, at a delay of 14.8 ms against 13.4 ms for the fastest [12].
 - A disturbance observer with a higher-order disturbance model estimates a polynomial disturbance of that order without steady-state error [14], and polynomial models of the rate are the standard maneuver models of target tracking [13]; mixing a missing state as zero biases the IMM, and filling it with the higher-order filter's estimate removes the bias [15, 16].
-- On the UR5 benchmark, each estimator tuned for the same objective, it has the lowest mean force error and off-axis peak over nine scenarios (1.72 and 0.39 N, against 1.84 to 1.98 and 0.46 to 1.21 N for the single wrench filter, the DKF and the momentum observer), the least noise at rest (0.09 N against 0.16 to 0.22 N) and the fastest steps, and the least error under a model error in fast free motion ([benchmark](../../benchmark/README.md#results)). It lags a slow ramp, which does not switch the step model on, and nearly ignores a 10 Hz force.
+- On the UR5 benchmark, each estimator tuned for the same objective, it has the lowest mean force error and off-axis peak over nine scenarios (1.72 and 0.42 N, against 1.84 to 1.98 and 0.51 to 1.27 N for the single wrench filter, the DKF and the momentum observer), the least noise at rest (0.08 N against 0.16 to 0.22 N) and the fastest steps, and the least error under a model error in fast free motion ([benchmark](../../benchmark/README.md#results)). It lags a slow ramp, which does not switch the step model on, and nearly ignores a 10 Hz force.
+- With the ramp model, tuned for the same objective, the error on a 0.5 Hz force falls from 1.82 to 1.05 N and the mean over the nine scenarios stays about the same (1.71 and 0.44 N), but the switches still move the estimate by up to 1.1 N in 10 ms, the 8.3 N/s ramp does not switch the ramp model on, and under a model error in fast motion it reads up to 1.3 to 1.7 N on the axes without a force, against 0.6 to 0.7 N without it ([benchmark](../../benchmark/README.md#model-errors)).
 
 
 ## References

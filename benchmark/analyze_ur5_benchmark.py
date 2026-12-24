@@ -38,6 +38,7 @@ ESTIMATORS = [
     ('bench_momentum_dkf', 'momentum_dkf', 'Momentum DKF', '#f47230'),
     ('bench_momentum_wrench_kf', 'momentum_wrench_kf', 'Momentum wrench KF', '#00b894'),
     ('bench_momentum_wrench_imm', 'momentum_wrench_kf', 'Momentum wrench KF, IMM', '#f2a600'),
+    ('bench_momentum_wrench_imm_ramp', 'momentum_wrench_kf', 'Momentum wrench KF, IMM + ramp', '#ee7fac'),
 ]
 TRUTH_COLOR = '#666666'
 TEXT = '#191919'
@@ -389,7 +390,7 @@ def figure_steps(s, runs, path):
         axes[row, 1].set_title(f'{label}: onset', fontsize=8, color=TEXT)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, frameon=False, fontsize=8, ncol=len(handles), loc='upper center',
-               bbox_to_anchor=(0.5, 0.955))
+               bbox_to_anchor=(0.5, 0.955), columnspacing=1.2, handlelength=1.6)
     fig.suptitle('Holding the home pose, wrench steps at the tool (world axes)', fontsize=11, color=TEXT)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     fig.savefig(path, dpi=150)
@@ -424,7 +425,7 @@ def figure_sines(s, runs, metrics, path):
         ax.set_title(label, fontsize=9, color=TEXT)
     handles, labels = fig.axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, frameon=False, fontsize=8, ncol=len(handles), loc='upper center',
-               bbox_to_anchor=(0.5, 0.955))
+               bbox_to_anchor=(0.5, 0.955), columnspacing=1.2, handlelength=1.6)
     frequencies = np.logspace(math.log10(0.3), math.log10(15.0), 200)
     w = 2 * math.pi * frequencies
     amp, phase = fig.add_subplot(grid[1, :2]), fig.add_subplot(grid[1, 2:])
@@ -470,9 +471,12 @@ def figure_motion(rows, path, title):
         if first:
             ax.set_title(f'{s.name}: {s.motion.description}; {s.wrench.description}', fontsize=8.5, color=TEXT,
                          loc='left')
-    axes[0, 0].legend(frameon=False, fontsize=8, ncol=4, loc='upper right')
-    fig.suptitle(title, fontsize=11, color=TEXT)
-    fig.tight_layout()
+    height = fig.get_figheight()  # the legend in a row of its own between the title and the panels
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=8, ncol=len(handles), loc='upper center',
+               bbox_to_anchor=(0.5, 1.0 - 0.4 / height), columnspacing=1.2, handlelength=1.6)
+    fig.suptitle(title, fontsize=11, color=TEXT, y=1.0 - 0.12 / height)
+    fig.tight_layout(rect=(0, 0, 1, 1.0 - 0.65 / height))
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
@@ -491,6 +495,7 @@ TUNED_LABEL = {  # label, offset [points], alignment of the tuned estimators on 
     'Momentum DKF': ('DKF, tuned', (10, -10), 'left'),
     'Momentum wrench KF': ('wrench KF, tuned', (-10, -12), 'right'),
     'Momentum wrench KF, IMM': ('wrench KF IMM, tuned', (9, 3), 'left'),
+    'Momentum wrench KF, IMM + ramp': ('IMM + ramp, tuned (inner star)', (9, -12), 'left'),
 }
 
 
@@ -506,9 +511,13 @@ def figure_tradeoff(sweep, tuned, path):
             offset, ha = st.get('moved', {}).get(p['label'], (st['offset'], st['ha']))
             ax.annotate(p['label'], (p['rise_ms'], p['force_noise']), textcoords='offset points', xytext=offset,
                         ha=ha, fontsize=7, color=TEXT)
+    drawn = []
     for (_, _, label, color), point in zip(ESTIMATORS, tuned):
-        ax.plot(point['rise_ms'], point['force_noise'], marker='*', ms=15, color=color, mec='white', mew=1.0, ls='',
-                zorder=5)
+        xy = np.array([point['rise_ms'], point['force_noise']])
+        inner = any(np.all(np.abs(np.log(xy / other)) < 0.1) for other in drawn)  # smaller on a star it would hide
+        drawn.append(xy)
+        ax.plot(*xy, marker='*', ms=8 if inner else 15, color=color, mec='none' if inner else 'white', mew=1.0, ls='',
+                zorder=6 if inner else 5)
         text, offset, ha = TUNED_LABEL[label]
         ax.annotate(text, (point['rise_ms'], point['force_noise']), textcoords='offset points', xytext=offset, ha=ha,
                     fontsize=7, color=TEXT)
@@ -525,9 +534,9 @@ def figure_tradeoff(sweep, tuned, path):
 
 
 def figure_model_probability(rows, path):
-    """rows: (scenario, runs, variant) of the IMM's step and ramp probabilities, with the edges of the scenario's
-    events."""
-    imm = next(c for c, _, label, _ in ESTIMATORS if 'IMM' in label)
+    """rows: (scenario, runs, variant) of the step and ramp probabilities of the IMM with the ramp model, with the
+    edges of the scenario's events."""
+    imm, title = next((c, label) for c, _, label, _ in ESTIMATORS if 'IMM + ramp' in label)
     colors = {'step': next(col for c, _, _, col in ESTIMATORS if c == imm), 'ramp': '#6a4ce2'}
     fig, axes = plt.subplots(len(rows), 1, figsize=(11, 1.9 * len(rows) + 0.7), squeeze=False, sharey=True)
     for ax, (s, runs, variant) in zip(axes[:, 0], rows):
@@ -543,9 +552,9 @@ def figure_model_probability(rows, path):
         style(ax, 'probability', 'time [s]' if ax is axes[-1, 0] else None)
         ax.set_title(f'{s.name}, {variant}: {s.motion.description}; {s.wrench.description}', fontsize=8.5, color=TEXT,
                      loc='left')
-    axes[0, 0].legend(frameon=False, fontsize=8, loc='upper right', ncol=2)
-    fig.suptitle('Momentum wrench KF, IMM: probabilities of the step and ramp models (dashed: the edges of the applied '
-                 'wrench)', fontsize=11, color=TEXT)
+    axes[0, 0].legend(frameon=False, fontsize=8, loc='upper left', ncol=2)  # no event before 4 s
+    fig.suptitle(f'{title}: probabilities of the step and ramp models (dashed: the edges of the applied wrench)',
+                 fontsize=11, color=TEXT)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -847,7 +856,7 @@ def main():
     if sweep:
         figure_tradeoff(sweep, sweep_tuned, args.out / 'bandwidth_noise.png')
     figure_rmse(metrics, names, args.out / 'rmse.png')
-    if any('IMM' in label for _, _, label, _ in ESTIMATORS):
+    if any('IMM + ramp' in label for _, _, label, _ in ESTIMATORS):
         rows = [(runs[n]['scenario'], runs[n][v], v) for n, v in
                 [('hold_steps', 'clean'), ('hold_steps', 'noisy'), ('hold_ramp', 'noisy'), ('hold_sines', 'noisy'),
                  ('slow_steps', 'noisy'), ('fast_free', 'noisy'), ('reversal_free', 'noisy')] if n in names]

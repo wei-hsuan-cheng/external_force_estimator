@@ -2,9 +2,10 @@
 # dynamics_mpc_controller. The runner fills in @URDF_FILE@ and loads them with the spawner; the replay reads the same
 # file. Model, armature and friction are those of the MPC (config/ur5/ros2_controllers.yaml of dynamics_mpc_controller),
 # so the estimators see the same model error against the MuJoCo plant. bench_momentum_wrench_imm is the wrench KF run as
-# an interacting multiple model of hold, step and ramp models. Each is tuned by tune_ur5_estimators.py for the lowest wrench error and off-axis peak
-# under the benchmark's assumed sensor noise (results/tuning.md); the bandwidth sweep of analyze_ur5_benchmark.py
-# replays them at the matched 100 rad/s settings instead.
+# an interacting multiple model of hold and step models, bench_momentum_wrench_imm_ramp with the ramp model as well.
+# Each is tuned by tune_ur5_estimators.py for the lowest wrench error and off-axis peak under the benchmark's assumed
+# sensor noise (results/tuning.md); the bandwidth sweep of analyze_ur5_benchmark.py replays them at the matched
+# 100 rad/s settings instead.
 
 bench_joint_state_broadcaster:
   ros__parameters:
@@ -125,9 +126,42 @@ bench_momentum_wrench_imm:
       stepBandwidth: 49.19
       stepMeanDuration: 0.7071
       holdMeanDuration: 57.74
-      rampModel: true
-      rampBandwidth: 15.0
-      rampMeanDuration: 5.0
     sigmaMinThreshold: 0.03
     topic: /benchmark/momentum_wrench_imm/wrench
+    publishRate: 1000.0
+
+bench_momentum_wrench_imm_ramp:
+  ros__parameters:
+    type: external_force_estimator/MomentumWrenchKfController
+    update_rate: 1000
+    urdfFile: "@URDF_FILE@"
+    jointNames: [ur_arm_shoulder_pan_joint, ur_arm_shoulder_lift_joint, ur_arm_elbow_joint, ur_arm_wrist_1_joint,
+                 ur_arm_wrist_2_joint, ur_arm_wrist_3_joint]
+    endEffectorFrame: ur_arm_tool0
+    armature: [0.03950083713878627, 0.002921463723002393, 0.023427381507830303,
+               0.024324480624783443, 0.02146520111731761, 0.02186125833375814]
+    jointFriction:
+      coulombEpsilon: 0.01
+      fc: [0.05505176125942487, 0.05540323994663562, 0.05527094990209451,
+           0.05509270125428674, 0.05505003797180893, 0.05500060975614974]
+      fv: [0.1798247352596907, 0.20271923643854167, 0.1791537671426482,
+           0.17972699088839467, 0.1798186650960352, 0.1799913830389481]
+    forceProcessNoise: 1.25  # the scale: the tuning sets the other noises against it
+    torqueProcessNoise: 1.0e-6  # the lower end of the search
+    momentumProcessNoise: [2.942e-4, 2.942e-4, 2.942e-4, 2.942e-4, 2.942e-4, 2.942e-4]
+    momentumMeasurementStdDev: [3.235e-2, 3.235e-2, 3.235e-2, 3.235e-2, 3.235e-2, 3.235e-2]
+    velocityStdDev: [4.209e-2, 4.209e-2, 4.209e-2, 4.209e-2, 4.209e-2, 4.209e-2]
+    initialForceStdDev: 10.0
+    initialTorqueStdDev: 1.0
+    velocityFilterCutoffHz: 122.5
+    multipleModel:
+      enabled: true
+      stepBandwidth: 48.88
+      stepMeanDuration: 2.0  # the upper end of the search
+      holdMeanDuration: 36.30
+      rampModel: true
+      rampBandwidth: 18.68
+      rampMeanDuration: 0.6068
+    sigmaMinThreshold: 0.03
+    topic: /benchmark/momentum_wrench_imm_ramp/wrench
     publishRate: 1000.0

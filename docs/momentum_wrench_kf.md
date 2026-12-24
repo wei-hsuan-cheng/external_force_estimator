@@ -88,6 +88,7 @@ with $\omega_r$ `rampBandwidth`: a third-order Butterworth low-pass of bandwidth
 It follows ramps and slow sinusoids, which the hold model lags and the step model catches up with in bursts.
 The hold and step models then hold the rate at zero, and the mixing gives the ramp filter its own rate in their place ([math](math/06_multiple_model.md#mixing-with-the-ramp-model)).
 The probability of the ramp model is exported as `diagnostics.ramp_probability`.
+On the UR5 benchmark it lowers the error on a 0.5 Hz force from 1.82 to 1.05 N, but also takes the error torques of the model in fast motion for a wrench, up to 1.7 N on the axes without a force against 0.7 N without it: it suits slowly changing forces on a well identified model ([benchmark](../benchmark/README.md#model-errors)).
 
 
 ## Configuration

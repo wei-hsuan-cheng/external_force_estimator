@@ -65,6 +65,11 @@ WRENCH_KF = [  # forceProcessNoise sets the scale
     Parameter('velocityStdDev', 1.0e-4, 1.0, math.log(3.0), zero_at_lower=True),
     Parameter('velocityFilterCutoffHz', 2.0, 400.0, math.log(1.5), per_joint=False),
 ]
+IMM = WRENCH_KF + [  # the step and ramp priors scale with the momentum noise
+    Parameter('multipleModel.stepBandwidth', 10.0, 3000.0, math.log(1.5), per_joint=False),
+    Parameter('multipleModel.stepMeanDuration', 1.0e-3, 2.0, math.log(2.0), per_joint=False),
+    Parameter('multipleModel.holdMeanDuration', 0.05, 100.0, math.log(3.0), per_joint=False),
+]
 SEARCH = {  # by controller
     'bench_momentum_observer': [
         Parameter('observerGains', 5.0, 2000.0, math.log(1.5)),
@@ -77,10 +82,8 @@ SEARCH = {  # by controller
         Parameter('velocityFilterCutoffHz', 2.0, 400.0, math.log(1.5), per_joint=False),
     ],
     'bench_momentum_wrench_kf': WRENCH_KF,
-    'bench_momentum_wrench_imm': WRENCH_KF + [  # the step and ramp priors scale with the momentum noise
-        Parameter('multipleModel.stepBandwidth', 10.0, 3000.0, math.log(1.5), per_joint=False),
-        Parameter('multipleModel.stepMeanDuration', 1.0e-3, 2.0, math.log(2.0), per_joint=False),
-        Parameter('multipleModel.holdMeanDuration', 0.05, 100.0, math.log(3.0), per_joint=False),
+    'bench_momentum_wrench_imm': IMM,
+    'bench_momentum_wrench_imm_ramp': IMM + [
         Parameter('multipleModel.rampBandwidth', 3.0, 1000.0, math.log(1.5), per_joint=False),
         Parameter('multipleModel.rampMeanDuration', 1.0e-3, 100.0, math.log(2.0), per_joint=False),
     ],
@@ -95,7 +98,8 @@ NOISE_MODEL = dict(momentumMeasurementStdDev=1.0e-6, momentumProcessNoise=bench.
 NOISE_HOLD = dict(NOISE_MODEL, torqueProcessNoise=0.13)
 SLOW_RAMP = {'multipleModel.rampBandwidth': 10.0}
 STARTS = {'bench_momentum_observer': [{}], 'bench_momentum_dkf': [{}, NOISE_MODEL],
-          'bench_momentum_wrench_kf': [{}, NOISE_MODEL], 'bench_momentum_wrench_imm': [{}, NOISE_HOLD, SLOW_RAMP]}
+          'bench_momentum_wrench_kf': [{}, NOISE_MODEL], 'bench_momentum_wrench_imm': [{}, NOISE_HOLD],
+          'bench_momentum_wrench_imm_ramp': [{}, NOISE_HOLD, SLOW_RAMP]}
 EXPANSION = 1.5  # a successful step grows by this factor, up to twice its initial length
 MIN_STEP_FRACTION = 1.0 / 8.0  # stop once every step is below this fraction of its initial value
 
@@ -351,7 +355,9 @@ def write_report(report, names, path):
               '|---|---|---|---|---|']
     for c, r in report.items():
         for search in r['searches']:
-            where = search['start'] if isinstance(search['start'], str) else 'noise model'
+            start = search['start']
+            where = (start if isinstance(start, str) else 'noise model' if 'momentumMeasurementStdDev' in start else
+                     ', '.join(f'`{k}` {v:g}' for k, v in start.items()))
             lines.append(f'| {label[c]} | {where} | {search["start_objective"]:.3f} | {search["objective"]:.3f} | '
                          f'{search["iterations"]}{"" if search["converged"] else " (stopped)"} |')
     lines += ['', '## Parameters', '', '| estimator | parameter | start | tuned | search range |',

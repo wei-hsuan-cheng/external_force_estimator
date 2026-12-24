@@ -10,12 +10,13 @@ Each estimator is a standalone controller: it claims joint states and no command
 | --- | --- | --- |
 | `external_force_estimator/MomentumObserverController` | Generalized momentum observer of a fixed-base arm, with reflected inertia and joint friction | External joint torque, and the end-effector wrench that explains it (damped weighted least squares) |
 | `external_force_estimator/MomentumDkfController` | Momentum disturbance Kalman filter: the same model, with the external joint torque as a random-walk state | The same, with the standard deviation of each |
-| `external_force_estimator/MomentumWrenchKfController` | Momentum wrench Kalman filter: the same model, with the end-effector wrench in world-aligned axes as a random-walk state; optionally an interacting multiple model of a quiet hold model and a step model of the same bandwidth along every joint direction | The wrench and the joint torque it explains, with the standard deviation of each |
+| `external_force_estimator/MomentumWrenchKfController` | Momentum wrench Kalman filter: the same model, with the end-effector wrench in world-aligned axes as a random-walk state; optionally an interacting multiple model of a quiet hold model, a step model of the same bandwidth along every joint direction and, optionally, a ramp model that also estimates the wrench rate | The wrench and the joint torque it explains, with the standard deviation of each |
 
 The package depends on Pinocchio and ros2_control only, and reads the robot URDF at runtime.
 Each estimator has a page, [docs/momentum_observer.md](docs/momentum_observer.md), [docs/momentum_dkf.md](docs/momentum_dkf.md) and [docs/momentum_wrench_kf.md](docs/momentum_wrench_kf.md), and the derivations are in [docs/math/](docs/math/README.md).
-The [UR5 benchmark](benchmark/README.md) compares them in MuJoCo under an assumed sensor noise: at the same bandwidth, the DKF is 3.2 times less noisy than the observer and the wrench KF 2.3 times.
-Each tuned for the lowest wrench error and transients on the axes without a wrench, the wrench KF as a multiple model has the lowest of both (1.72 and 0.39 N over the nine scenarios, against 1.84 to 1.98 and 0.46 to 1.21 N), the least noise and the fastest steps; the single wrench KF settles closer than the observer and the DKF while the arm moves, but leaves transients on the other axes at wrench steps.
+The [UR5 benchmark](benchmark/README.md) compares them in MuJoCo under an assumed sensor noise: at the same bandwidth, the DKF is 3.1 times less noisy than the observer and the wrench KF 2.2 times.
+Each tuned for the lowest wrench error and transients on the axes without a wrench, the wrench KF as a multiple model has the lowest of both (1.72 and 0.42 N over the nine scenarios, against 1.84 to 1.98 and 0.51 to 1.27 N), the least noise and the fastest steps; the single wrench KF settles closer than the observer and the DKF while the arm moves, but leaves transients on the other axes at wrench steps.
+With a ramp model as well, the multiple model follows a slow sinusoid closer, but takes the error torques of the model in fast motion for a wrench.
 
 
 ## Build
