@@ -198,6 +198,10 @@ def run(runner, name, data, params):
         bag = subprocess.Popen(
             ['ros2', 'bag', 'record', '-s', 'mcap', '-o', str(out / 'bag'), JOINT_STATES, GROUND_TRUTH,
              WRENCH_COMMAND, *LIVE.values()], start_new_session=True, stdout=log, stderr=subprocess.STDOUT)
+        # The bag may take seconds to subscribe; record 2 s before the scenario starts, whatever that takes.
+        runner.wait_for(lambda: all(runner.node.count_subscribers(topic) > 0 for topic in
+                                    [JOINT_STATES, GROUND_TRUTH, *LIVE.values()]), 'the bag subscriptions', launch,
+                        timeout=60.0)
         runner.spin(2.0)
 
         t0 = runner.now() + 0.2

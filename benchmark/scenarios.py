@@ -111,6 +111,51 @@ def _pulses(t):
     return [30.0 * max(_box(t, s, s + w) for s, w in PULSES), 0.0, 0.0, 0.0, 0.0, 0.0]
 
 
+def _make_arbitrary(seed=7, duration=24.0, dt=0.001):
+    """A deliberately ugly wrench, in world axes: per axis a sum of random jumps, piecewise-linear segments with kinks, a square
+    wave, a sawtooth burst, a chirp and zero-order-held noise, between quiet starts and ends. Deterministic (seed)."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(0.0, duration, dt)
+    table = np.zeros((t.size, 6))
+    for axis in range(6):
+        scale = 18.0 if axis < 3 else 1.8
+        w = np.zeros(t.size)
+        jumps = np.sort(rng.uniform(2.0, duration - 2.0, 7))
+        levels = rng.uniform(-0.6, 0.6, jumps.size)
+        for jump, level in zip(jumps, levels):
+            w += level * (t >= jump)
+        w -= np.where(t >= jumps[-1], levels.sum(), 0.0)   # back to zero after the last jump
+        knots = np.sort(rng.uniform(2.0, duration - 2.0, 9))
+        w += np.interp(t, np.concatenate([[0.0], knots, [duration]]),
+                       np.concatenate([[0.0], rng.uniform(-0.5, 0.5, knots.size), [0.0]]))
+        start = rng.uniform(3.0, duration - 8.0)
+        period = rng.uniform(0.3, 1.2)
+        on = (t >= start) & (t < start + 3.0 * period)
+        w += 0.35 * on * np.sign(np.sin(2.0 * math.pi * (t - start) / period))
+        start = rng.uniform(3.0, duration - 6.0)
+        on = (t >= start) & (t < start + 2.0)
+        w += 0.3 * on * (((t - start) * rng.uniform(1.5, 4.0)) % 1.0 - 0.5)
+        start = rng.uniform(3.0, duration - 6.0)
+        on = (t >= start) & (t < start + 3.0)
+        f0, f1 = 0.5, rng.uniform(6.0, 12.0)
+        tau = np.clip(t - start, 0.0, 3.0)
+        w += 0.25 * on * np.sin(2.0 * math.pi * (f0 * tau + 0.5 * (f1 - f0) / 3.0 * tau * tau))
+        hold = int(0.02 / dt)
+        noise = np.repeat(rng.normal(0.0, 0.08, t.size // hold + 1), hold)[:t.size]
+        w += noise * ((t >= 2.0) & (t < duration - 2.0))
+        w[(t < 2.0) | (t >= duration - 2.0)] = 0.0
+        table[:, axis] = scale * w
+    return t, table
+
+
+_ARBITRARY_T, _ARBITRARY = _make_arbitrary()
+
+
+def _arbitrary(t):
+    i = int(t / (_ARBITRARY_T[1] - _ARBITRARY_T[0]))
+    return _ARBITRARY[i] if 0 <= i < _ARBITRARY.shape[0] else np.zeros(6)
+
+
 WRENCHES = {
     'none': Wrench('none', lambda t: [0.0] * 6, 10.0, [], 'no external wrench'),
     'steps': Wrench('steps', _steps, 16.0,
@@ -122,6 +167,9 @@ WRENCHES = {
                     '10 N along world x at 0.5, 2, 5 and 10 Hz'),
     'pulses': Wrench('pulses', _pulses, 10.5, [(s, s + w, f'{1000 * w:.0f} ms') for s, w in PULSES],
                      '30 N along world x for 50, 50, 30 and 100 ms: impacts'),
+    'arbitrary': Wrench('arbitrary', _arbitrary, 25.0, [(2.0, 22.0, 'arbitrary')],
+                        'seeded non-smooth wrench on all six world axes: jumps, kinks, square, sawtooth, chirp, held '
+                        'noise (up to ~25 N, ~2.5 N m)'),
 }
 
 # name: (motion, wrench)
@@ -135,6 +183,8 @@ SCENARIOS = {
     'reversal_free': ('reversal', 'none'),
     'slow_steps': ('slow', 'steps'),
     'fast_sines': ('fast', 'sines'),
+    'hold_arbitrary': ('hold', 'arbitrary'),
+    'slow_arbitrary': ('slow', 'arbitrary'),
 }
 
 

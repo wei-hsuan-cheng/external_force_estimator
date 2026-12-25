@@ -4,7 +4,7 @@
 Every estimator is replayed (external_force_estimator_replay) on the recorded 1 kHz joint samples of each scenario,
 as recorded (clean: MuJoCo states have no noise) and with an assumed sensor noise, with the parameter file the
 controllers ran with. The clean replay is checked against the live controller output. Then the metrics of the
-comparison protocol (docs/benchmark.md) and the figures. Writes <out>/metrics.json, <out>/results.md, <out>/*.png.
+comparison protocol, of the wrench (6-D) and of the external joint torque (one per joint), and the figures. Writes <out>/metrics.json, <out>/results.md, <out>/*.png.
 
   source <workspace>/install/setup.bash
   python3 analyze_ur5_benchmark.py [--data benchmark/data] [--out benchmark/results]
@@ -13,6 +13,7 @@ import argparse
 import copy
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -40,6 +41,7 @@ ESTIMATORS = [
     ('bench_momentum_wrench_imm', 'momentum_wrench_kf', 'Momentum wrench KF, IMM', '#f2a600'),
     ('bench_momentum_wrench_imm_ramp', 'momentum_wrench_kf', 'Momentum wrench KF, IMM + ramp', '#ee7fac'),
 ]
+OBSERVER = ESTIMATORS[0][0]
 TRUTH_COLOR = '#666666'
 TEXT = '#191919'
 GRID = '#e6e6e6'
@@ -60,6 +62,7 @@ QUIET_WINDOW = 0.2
 # Model errors of the robustness replay: the estimators' friction (fc, fv) and armature times these factors.
 MODEL_ERRORS = {'friction and armature x0.5': 0.5, 'friction and armature x1.5': 1.5}
 ROBUST_SCENARIOS = ['hold_steps', 'slow_steps', 'fast_sines', 'fast_free', 'reversal_free']
+RELATIVE_ERROR_THRESHOLD = 0.3  # relativeProjectionErrorThreshold of the observer and the DKF
 
 
 # ------------------------------------------------------------------------------------------------ data and replay
@@ -101,10 +104,13 @@ class Scenario:
         velocities = [header.index(f'{model.names[j]}.velocity') for j in range(1, model.njoints)]
         self.joint_t = joints[:, 0] - self.t0
         self.joint_speed = np.linalg.norm(joints[:, velocities], axis=1)  # [rad/s]
+        self.joint_names = [model.names[j] for j in range(1, model.njoints)]
         self.rotations = np.empty((len(joints), 3, 3))
+        self.J = np.empty((len(joints), 6, len(columns)))  # tool0 Jacobians, world axes (LOCAL_WORLD_ALIGNED)
         for i, row in enumerate(joints):
             pin.framesForwardKinematics(model, data, row[columns])
             self.rotations[i] = data.oMf[tool].rotation
+            self.J[i] = pin.computeFrameJacobian(model, data, row[columns], tool, pin.LOCAL_WORLD_ALIGNED)
         # The applied wrench trails the command by the transport of the command message: the lag that matches the
         # reported samples best. Between the reported samples, the truth is the command delayed by it.
         reported = self.world(self.truth_t, self.truth)
@@ -130,6 +136,14 @@ class Scenario:
         w = self.command(t - self.lag)
         w[reported] = self.world(t[reported], self.truth[i[reported]])
         return w
+
+    def jacobian_at(self, t):
+        return self.J[np.clip(np.searchsorted(self.joint_t, np.asarray(t) - 1.0e-7), 0, len(self.joint_t) - 1)]
+
+    def torque_truth_at(self, t, joints):
+        """The external joint torque of the applied wrench, J(q)^T W, at times t, columns in the order of joints."""
+        tau = np.einsum('nij,ni->nj', self.jacobian_at(t), self.truth_at(t))
+        return tau[:, [self.joint_names.index(j) for j in joints]]
 
     def estimate(self, run):
         """Times and world-axes wrench of a replayed or live estimate."""
@@ -167,16 +181,33 @@ def add_noise(src, dst, seed):
     np.savetxt(dst, noisy, delimiter=',', header=','.join(header), comments='', fmt='%.17g')
 
 
+def run_replay(command, timeout=900.0, attempts=2):
+    """Runs external_force_estimator_replay. It creates a ROS node only to read the parameter file, so DDS discovery
+    is off; a replay that still hangs in DDS (seen once in a few thousand runs) is killed and run again."""
+    env = dict(os.environ, ROS_AUTOMATIC_DISCOVERY_RANGE='OFF')
+    for attempt in range(attempts):
+        try:
+            subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env,
+                           timeout=timeout)
+            return
+        except subprocess.TimeoutExpired:
+            if attempt == attempts - 1:
+                raise
+
+
 def replay(params, samples, prefix, controllers):
     command = [str(REPLAY), '--params', str(params), '--input', str(samples), '--output-prefix', str(prefix)]
     for controller, estimator in controllers:
         command += ['--estimator', f'{controller}:{estimator}']
-    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+    run_replay(command)
     out = {}
     for controller, _ in controllers:
         header, data = load_csv(f'{prefix}_{controller}.csv')
+        joints = [h[len('external_torque.'):] for h in header if h.startswith('external_torque.')]
         out[controller] = dict(header=header, t=data[:, 0], update_us=data[:, 1], wrench=wrench_columns(
-            header, data, 'wrench.'), valid=data[:, header.index('valid')])
+            header, data, 'wrench.'), valid=data[:, header.index('valid')], joints=joints,
+            torque=np.column_stack([data[:, header.index(f'external_torque.{j}')] for j in joints]),
+            relative_error=data[:, header.index('diagnostics.relative_projection_error')])
         for model in ('step', 'ramp'):
             if f'diagnostics.{model}_probability' in header:
                 out[controller][f'{model}_probability'] = data[:, header.index(f'diagnostics.{model}_probability')]
@@ -240,6 +271,18 @@ def model_error_params(base_params, path, factor):
 
 def rms(x):
     return float(np.sqrt(np.mean(np.sum(np.square(x), axis=1)))) if len(x) else float('nan')
+
+
+def r2(estimate, truth):
+    total = np.sum((truth - truth.mean()) ** 2)
+    return float(1.0 - np.sum((estimate - truth) ** 2) / total) if total > 0 else float('nan')
+
+
+def consistency(s, t, w, tau, joints):
+    """||tau_MO - J^T W|| / ||tau_MO|| of a wrench W (world axes) against the observer's joint torque tau."""
+    J = s.jacobian_at(t)[:, :, [s.joint_names.index(j) for j in joints]]
+    explained = np.einsum('nij,ni->nj', J, w)
+    return np.linalg.norm(tau - explained, axis=1) / np.maximum(np.linalg.norm(tau, axis=1), 1.0e-9)
 
 
 def quiet(t, truth):
@@ -330,15 +373,30 @@ def rest_metrics(t, w):
                 torque_noise=float(np.sqrt(np.trace(np.cov(w[m][:, TORQUE].T)))))
 
 
-def score(s, run):
+def score(s, run, observer=None):
+    """The metrics of one estimate; with the observer's replay of the same samples, also the fraction of samples
+    whose wrench passes the observer's projection check against the observer's joint torque."""
     t, w = s.estimate(run)
     m = (t >= 0.0) & (t < s.end)
-    t, w = t[m], w[m]
+    t, w, tau, valid = t[m], w[m], run['torque'][m], run['valid'][m] > 0.5
     truth = s.truth_at(t)
     err = w - truth
+    tau_truth = s.torque_truth_at(t, run['joints'])
+    tau_err = tau - tau_truth
     force_peak, torque_peak = off_axis_peaks(t, err, truth)
     out = dict(force_rmse=rms(err[:, FORCE]), torque_rmse=rms(err[:, TORQUE]), off_axis_force_peak=force_peak,
-               off_axis_torque_peak=torque_peak, valid_fraction=float(run['valid'][m].mean()))
+               off_axis_torque_peak=torque_peak, valid_fraction=float(valid.mean()),
+               force_rmse_valid=rms(err[valid][:, FORCE]), torque_rmse_valid=rms(err[valid][:, TORQUE]),
+               joint_torque_rmse=rms(tau_err),
+               joint_rmse=[float(np.sqrt(np.mean(tau_err[:, j] ** 2))) for j in range(tau.shape[1])])
+    if observer is not None:
+        om = (observer['t'] - s.t0 >= 0.0) & (observer['t'] - s.t0 < s.end)
+        if om.sum() == m.sum():
+            e = consistency(s, t, w, observer['torque'][om], observer['joints'])
+            out['consistent_fraction'] = float(np.mean(e <= RELATIVE_ERROR_THRESHOLD))
+    if s.wrench.name == 'arbitrary':
+        out['r2'] = [r2(w[:, k], truth[:, k]) for k in range(6)]
+        out['joint_r2'] = [r2(tau[:, j], tau_truth[:, j]) for j in range(tau.shape[1])]
     if s.wrench.name in ('steps', 'ramp'):
         out['steps'] = step_metrics(s, t, w) if s.wrench.name == 'steps' else []
     if s.wrench.name == 'sines':
@@ -374,7 +432,9 @@ def plot_series(ax, s, runs, part_index, window, label_truth=True):
     for controller, _, label, color in ESTIMATORS:
         t, w = s.estimate(runs[controller])
         m = (t >= window[0]) & (t < window[1])
-        ax.plot(t[m], w[m][:, part_index], color=color, lw=1.3, label=label)
+        y = w[m][:, part_index].copy()
+        y[runs[controller]['valid'][m] <= 0.5] = np.nan  # invalid samples are not published: gaps
+        ax.plot(t[m], y, color=color, lw=1.3, label=label)
 
 
 AXIS = ['$f_x$', '$f_y$', '$f_z$', '$\\tau_x$', '$\\tau_y$', '$\\tau_z$']
@@ -478,6 +538,64 @@ def figure_motion(rows, path, title):
     fig.suptitle(title, fontsize=11, color=TEXT, y=1.0 - 0.12 / height)
     fig.tight_layout(rect=(0, 0, 1, 1.0 - 0.65 / height))
     fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def legend_row(fig, ax, height):
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=8, ncol=len(handles), loc='upper center',
+               bbox_to_anchor=(0.5, 1.0 - 0.38 / height), columnspacing=1.2, handlelength=1.6)
+
+
+def figure_joint_torque(s, runs, metrics, path):
+    """The external torque of every joint against J^T W of the applied wrench."""
+    joints = runs[OBSERVER]['joints']
+    fig, axes = plt.subplots(len(joints), 1, figsize=(11, 1.6 * len(joints) + 1.2), sharex=True)
+    for j, ax in enumerate(axes):
+        t, _ = s.estimate(runs[OBSERVER])
+        m = (t >= 0.0) & (t < s.end)
+        ax.plot(t[m], s.torque_truth_at(t[m], joints)[:, j], color=TRUTH_COLOR, lw=2.0,
+                label='$J^T W$ applied' if j == 0 else None)
+        for controller, _, label, color in ESTIMATORS:
+            tc, _ = s.estimate(runs[controller])
+            mc = (tc >= 0.0) & (tc < s.end)
+            ax.plot(tc[mc], runs[controller]['torque'][mc, j], color=color, lw=1.0, label=label)
+        style(ax, f'{joints[j].replace("ur_arm_", "").replace("_joint", "")} [N m]',
+              'time [s]' if j == len(joints) - 1 else None)
+        text = '  '.join(f'{metrics[c]["joint_rmse"][j]:.3f}' for c, _, _, _ in ESTIMATORS)
+        ax.text(0.995, 0.97, f'RMSE [N m]: {text}', transform=ax.transAxes, ha='right', va='top', fontsize=7,
+                color=TEXT)
+    height = fig.get_figheight()
+    legend_row(fig, axes[0], height)
+    fig.suptitle(f'{s.name}: external joint torque (the wrench filters report $J^T \\hat W$)', fontsize=10,
+                 color=TEXT, y=1.0 - 0.1 / height)
+    fig.tight_layout(rect=(0, 0, 1, 1.0 - 0.7 / height))
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
+def figure_arbitrary(s, runs, metrics, path):
+    """The arbitrary wrench: every component over time, and the R^2 of each estimator."""
+    fig, axes = plt.subplots(6, 2, figsize=(14, 12.5), gridspec_kw=dict(width_ratios=[4.2, 1]))
+    for k in range(6):
+        plot_series(axes[k, 0], s, runs, k, (0.0, s.end), label_truth=k == 0)
+        style(axes[k, 0], f'{AXIS[k]} [{"N m" if k >= 3 else "N"}]', 'time [s]' if k == 5 else None)
+        bar = axes[k, 1]
+        values = [metrics[c]['r2'][k] for c, _, _, _ in ESTIMATORS]
+        bar.barh(range(len(ESTIMATORS)), np.clip(values, -1.0, 1.0), color=[c for _, _, _, c in ESTIMATORS])
+        for i, v in enumerate(values):
+            bar.text(max(min(v, 1.0), 0.0) + 0.02, i, f'{v:.2f}', va='center', fontsize=7, color=TEXT)
+        bar.set_xlim(-1.0, 1.25)
+        bar.set_yticks([])
+        bar.axvline(0.0, color='#999999', lw=0.6)
+        style(bar, None, '$R^2$' if k == 5 else None)
+    height = fig.get_figheight()
+    legend_row(fig, axes[0, 0], height)
+    fig.suptitle(f'{s.name}: {s.motion.description}; {s.wrench.description}\nwrench at the tool, world axes '
+                 '(invalid samples are gaps); right: $R^2$ of each estimator', fontsize=10, color=TEXT,
+                 y=1.0 - 0.08 / height)
+    fig.tight_layout(rect=(0, 0, 1, 1.0 - 0.6 / height))
+    fig.savefig(path, dpi=130)
     plt.close(fig)
 
 
@@ -610,6 +728,17 @@ def fmt(x, digits=2):
     return '-' if x is None or (isinstance(x, float) and math.isnan(x)) else f'{x:.{digits}f}'
 
 
+def table(lines, title, names, cell, variants=('clean', 'noisy'), intro=None):
+    labels = [label for _, _, label, _ in ESTIMATORS]
+    lines += ['', f'## {title}', '']
+    if intro:
+        lines += [intro, '']
+    lines += ['| scenario | ' + ' | '.join(f'{l}, {v}' for v in variants for l in labels) + ' |',
+              '|' + '---|' * (1 + len(variants) * len(labels))]
+    for n in names:
+        lines.append(f'| {n} | ' + ' | '.join(cell(n, v, c) for v in variants for c, _, _, _ in ESTIMATORS) + ' |')
+
+
 def write_results(metrics, sweep, sweep_tuned, robustness, compute, live, truth, names, path):
     labels = [label for _, _, label, _ in ESTIMATORS]
     controllers = [c for c, _, _, _ in ESTIMATORS]
@@ -626,6 +755,33 @@ def write_results(metrics, sweep, sweep_tuned, robustness, compute, live, truth,
         cells = [f'{fmt(metrics[n][v][c]["force_rmse"])} N, {fmt(metrics[n][v][c]["torque_rmse"], 3)} N m'
                  for v in ['clean', 'noisy'] for c in controllers]
         lines.append(f'| {n} | ' + ' | '.join(cells) + ' |')
+
+    m = metrics
+    table(lines, 'External joint torque (6-D): RMSE of the torque vector [N m]', names,
+          lambda n, v, c: fmt(m[n][v][c]['joint_torque_rmse'], 3),
+          intro='Against $J(q)^T W$ of the applied wrench. The observer and the DKF estimate the joint torque; the '
+                'wrench filters report $J^T \\hat W$, the torque their wrench explains.')
+    table(lines, 'Valid fraction', names, lambda n, v, c: f'{100 * m[n][v][c]["valid_fraction"]:.1f} %',
+          intro='The samples an estimator marks valid and publishes. The observer and the DKF require a relative '
+                f'projection error of at most {RELATIVE_ERROR_THRESHOLD:g}; the wrench filters only the smallest '
+                'singular value of $J$.')
+    table(lines, 'Force and torque RMSE over the valid samples only', names,
+          lambda n, v, c: f'{fmt(m[n][v][c]["force_rmse_valid"])} N, {fmt(m[n][v][c]["torque_rmse_valid"], 3)} N m',
+          variants=('clean',), intro='What a consumer of the published topic sees: invalid samples are not published.')
+    table(lines, 'Consistency with the observer joint torque', names,
+          lambda n, v, c: f'{100 * m[n][v][c].get("consistent_fraction", float("nan")):.1f} %', variants=('clean',),
+          intro='The fraction of samples where $\\|\\tau_{MO} - J^T \\hat W\\| / \\|\\tau_{MO}\\| \\le '
+                f'{RELATIVE_ERROR_THRESHOLD:g}$: the observer\'s own check, applied to every estimator\'s wrench with '
+                'the same joint torque.')
+    for n in [n for n in names if 'r2' in m[n]['clean'][controllers[0]]]:
+        joints = [j.replace('ur_arm_', '') for j in m[n]['joints']]
+        lines += ['', f'## Arbitrary wrench ({n}, clean): $R^2$ per component and per joint', '',
+                  '| component | ' + ' | '.join(labels) + ' |', '|' + '---|' * (1 + len(labels))]
+        for k, a in enumerate(['fx', 'fy', 'fz', 'tx', 'ty', 'tz']):
+            lines.append(f'| {a} | ' + ' | '.join(fmt(m[n]['clean'][c]['r2'][k]) for c in controllers) + ' |')
+        for j, joint in enumerate(joints):
+            lines.append(f'| {joint} | ' + ' | '.join(fmt(m[n]['clean'][c]['joint_r2'][j]) for c in controllers) +
+                         ' |')
 
     lines += ['', '## Largest error on the axes without a wrench: force [N] / torque [N m]', '',
               f'Over the wrench components whose applied value has been zero for {QUIET_WINDOW:g} s or more: the '
@@ -769,7 +925,9 @@ def main():
         runs[n] = dict(
             scenario=s, clean=replay(params, s.dir / 'joint_states_filled.csv', s.dir / 'replay_clean', controllers),
             noisy=replay(params, s.dir / 'joint_states_noisy.csv', s.dir / 'replay_noisy', controllers))
-        metrics[n] = {v: {c: score(s, runs[n][v][c]) for c, _ in controllers} for v in ['clean', 'noisy']}
+        metrics[n] = {v: {c: score(s, runs[n][v][c], runs[n][v][OBSERVER]) for c, _ in controllers}
+                      for v in ['clean', 'noisy']}
+        metrics[n]['joints'] = runs[n]['clean'][OBSERVER]['joints']
         if s.wrench.name == 'steps':  # how fast the arm moves over the window of the steady error
             metrics[n]['step_joint_speed'] = [
                 float(np.sqrt(np.mean(s.joint_speed[(s.joint_t >= end - 0.5) & (s.joint_t < end)] ** 2)))
@@ -863,6 +1021,10 @@ def main():
         figure_model_probability(rows, args.out / 'model_probability.png')
     if any('step_joint_speed' in metrics[n] for n in names):
         figure_step_errors(metrics, names, args.out / 'step_errors.png')
+    for n in names:
+        figure_joint_torque(runs[n]['scenario'], clean[n], metrics[n]['clean'], args.out / f'{n}_joint_torque.png')
+        if runs[n]['scenario'].wrench.name == 'arbitrary':
+            figure_arbitrary(runs[n]['scenario'], clean[n], metrics[n]['clean'], args.out / f'{n}.png')
     print('results in', args.out)
 
 

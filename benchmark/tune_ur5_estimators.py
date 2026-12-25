@@ -4,7 +4,8 @@
 Objective, on the noisy replay: the mean over the recorded scenarios of the force RMSE [N] plus the torque RMSE [N m]
 over 0.1 m (the ratio of the benchmark's force and torque steps), plus the mean of the largest error on the axes
 without a wrench, force [N] plus torque [N m] over 0.1 m (analyze_ur5_benchmark.off_axis_peaks): the transients on the
-other axes of a step and the false readings without contact, which a contact threshold must exceed. The noise has other
+other axes of a step and the false readings without contact, which a contact threshold must exceed (--objective
+rmse leaves the peaks out). The noise has other
 seeds than the ones of analyze_ur5_benchmark.py, which scores the tuned estimators on its own noise. Without noise the
 best tuning is the fastest one; the optimum is set by the assumed noise (analyze_ur5_benchmark.NOISE).
 
@@ -18,7 +19,7 @@ parameters stay equal on every joint, so the observer and the DKF keep the same 
 
   source <workspace>/install/setup.bash
   python3 tune_ur5_estimators.py [--data benchmark/data] [--out benchmark/results] [--work /tmp/efe_tune]
-                                 [--controllers bench_momentum_wrench_imm ...]
+                                 [--controllers bench_momentum_wrench_imm ...] [--objective rmse+peaks|rmse]
 
 Writes <out>/tuning.md, <out>/tuning.json and <data>/tuned_estimators.yaml (ur5_estimators.yaml with the tuned values).
 With --controllers only those are tuned; the others keep their values and their entries of <out>/tuning.json.
@@ -170,9 +171,9 @@ def evaluate(task):
     for name, estimator in candidates:
         command += ['--estimator', f'{name}:{estimator}']
     try:
-        subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except subprocess.CalledProcessError:  # a tuning the filter rejects (for example a covariance that is not
-        for name, _ in candidates:         # positive definite) scores as infinitely bad
+        bench.run_replay(command)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):  # a tuning the filter rejects (for example
+        for name, _ in candidates:  # a covariance that is not positive definite) scores as infinitely bad
             Path(f'{prefix}_{name}.csv').unlink(missing_ok=True)
         return {name: (math.inf,) * 4 for name, _ in candidates}
     out = {}
@@ -192,11 +193,14 @@ def evaluate(task):
     return out
 
 
+WITH_PEAKS = True  # --objective rmse+peaks (the default); rmse leaves the off-axis peaks out
+
+
 def objective(per_scenario):
-    """per_scenario: [(force RMSE, torque RMSE, force peak, torque peak)] -> the mean of force RMSE + torque RMSE /
-    LEVER, plus the mean of the largest off-axis force error + the largest off-axis torque error / LEVER."""
-    return float(np.mean([f + t / LEVER for f, t, _, _ in per_scenario]) +
-                 np.mean([fp + tp / LEVER for _, _, fp, tp in per_scenario]))
+    """The mean over the scenarios of force RMSE + torque RMSE / LEVER; with WITH_PEAKS plus the mean of the largest
+    off-axis force error + the largest off-axis torque error / LEVER."""
+    error = float(np.mean([f + t / LEVER for f, t, _, _ in per_scenario]))
+    return error + (float(np.mean([fp + tp / LEVER for _, _, fp, tp in per_scenario])) if WITH_PEAKS else 0.0)
 
 
 # ------------------------------------------------------------------------------------------------------ search
@@ -209,7 +213,10 @@ def main():
     parser.add_argument('--workers', type=int, default=5)
     parser.add_argument('--max-iterations', type=int, default=40)
     parser.add_argument('--controllers', nargs='*', default=[c for c, _, _, _ in bench.ESTIMATORS])
+    parser.add_argument('--objective', choices=['rmse+peaks', 'rmse'], default='rmse+peaks')
     args = parser.parse_args()
+    global WITH_PEAKS
+    WITH_PEAKS = args.objective == 'rmse+peaks'
     args.work.mkdir(parents=True, exist_ok=True)
     base_file = args.data / 'ur5_estimators.yaml'
     base = yaml.safe_load(base_file.read_text())
@@ -328,20 +335,21 @@ def main():
     report = {c: report[c] for c, _, _, _ in bench.ESTIMATORS if c in report}
     (args.data / 'tuned_estimators.yaml').write_text(yaml.safe_dump(tuned, sort_keys=False))
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / 'tuning.json').write_text(json.dumps(dict(lever_m=LEVER, noise=bench.NOISE, scenarios=names,
+    (args.out / 'tuning.json').write_text(json.dumps(dict(objective=args.objective, lever_m=LEVER, noise=bench.NOISE, scenarios=names,
                                                           estimators=report), indent=1))
-    write_report(report, names, args.out / 'tuning.md')
+    write_report(report, names, args.out / 'tuning.md', args.objective)
     pool.shutdown()
     shutil.rmtree(args.work, ignore_errors=True)
     print('tuned parameters in', args.data / 'tuned_estimators.yaml', flush=True)
 
 
-def write_report(report, names, path):
+def write_report(report, names, path, objective_name='rmse+peaks'):
     label = {c: l for c, _, l, _ in bench.ESTIMATORS}
     lines = ['# Tuning of the UR5 benchmark estimators', '',
              'Generated by `tune_ur5_estimators.py`. Objective: the mean over the scenarios of force RMSE + torque '
-             f'RMSE / {LEVER:g} m, plus the mean of the largest error on the axes without a wrench, force + torque / '
-             f'{LEVER:g} m, on the noisy replay (noise {bench.NOISE["position"]:g} rad, '
+             f'RMSE / {LEVER:g} m' + (', plus the mean of the largest error on the axes without a wrench, force + '
+                                     f'torque / {LEVER:g} m' if objective_name == 'rmse+peaks' else '') +
+             f', on the noisy replay (noise {bench.NOISE["position"]:g} rad, '
              f'{bench.NOISE["velocity"]:g} rad/s, {bench.NOISE["effort"]:g} N m per sample). "Tuning noise" is the '
              'noise the search saw, "other '
              'noise" the seeds of analyze_ur5_benchmark.py. Per-joint parameters are equal on every joint.', '',
