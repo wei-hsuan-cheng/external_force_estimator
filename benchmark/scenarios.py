@@ -45,11 +45,39 @@ class Motion:
         return q, v
 
 
+class SinesMotion(Motion):
+    """q(t) = HOME + s(t) sum_k a_k sin(2 pi f_k (t - MOTION_START) + phi_k) per joint, s fading in over ramp."""
+
+    def __init__(self, name, amplitude, frequency, phase, ramp, description):
+        super().__init__(name, np.asarray(amplitude), np.asarray(frequency), description)
+        self.phase = np.asarray(phase)
+        self.ramp = ramp
+
+    def __call__(self, t):
+        if t < MOTION_START:
+            return HOME.copy(), np.zeros(6)
+        x = (t - MOTION_START) / self.ramp
+        s, ds = _smooth(x), _smooth_rate(x, self.ramp)
+        w = 2.0 * math.pi * self.frequency
+        angle = w * (t - MOTION_START) + self.phase
+        shape = (self.amplitude * np.sin(angle)).sum(axis=1)
+        return HOME + s * shape, s * (self.amplitude * w * np.cos(angle)).sum(axis=1) + ds * shape
+
+
 MOTIONS = {
     'hold': Motion('hold', 0.0, 0.0, 'holds the home pose'),
     'slow': Motion('slow', 0.25, 0.15, 'all joints 0.25 rad at 0.15 Hz (up to 0.24 rad/s)'),
     'fast': Motion('fast', 0.4, 0.5, 'all joints 0.4 rad at 0.5 Hz (up to 1.26 rad/s)'),
     'reversal': Motion('reversal', 0.05, 0.5, 'all joints 0.05 rad at 0.5 Hz: slow reversals (up to 0.16 rad/s)'),
+    # Excitation of the dynamics model check (compare_model_torque.py): three sines per joint, 0.09 to 0.91 Hz.
+    'excite': SinesMotion('excite',
+                          [[0.25, 0.12, 0.06], [0.20, 0.10, 0.05], [0.25, 0.12, 0.06], [0.25, 0.12, 0.06],
+                           [0.25, 0.12, 0.06], [0.25, 0.12, 0.06]],
+                          [[0.11, 0.37, 0.83], [0.13, 0.41, 0.71], [0.09, 0.33, 0.89], [0.15, 0.43, 0.77],
+                           [0.12, 0.47, 0.91], [0.17, 0.39, 0.67]],
+                          [[0.0, 1.0, 2.0], [0.7, 2.1, 0.4], [1.4, 0.3, 2.6], [2.1, 1.7, 0.9], [2.8, 0.9, 1.3],
+                           [3.5, 2.6, 0.2]], 2.0,
+                          'three sines per joint, 0.09 to 0.91 Hz, up to 0.43 rad (0.35 rad on the shoulder lift)'),
 }
 
 
@@ -158,6 +186,7 @@ def _arbitrary(t):
 
 WRENCHES = {
     'none': Wrench('none', lambda t: [0.0] * 6, 10.0, [], 'no external wrench'),
+    'none_long': Wrench('none_long', lambda t: [0.0] * 6, 40.0, [], 'no external wrench, 40 s'),
     'steps': Wrench('steps', _steps, 16.0,
                     [(4.0, 6.0, '+20 N x'), (7.0, 9.0, '-15 N y'), (10.0, 12.0, '-20 N z'), (13.0, 15.0, '+2 N m z')],
                     'world-axis steps: +20 N x, -15 N y, -20 N z, then +2 N m about z, 2 s each'),
@@ -187,7 +216,12 @@ SCENARIOS = {
     'slow_arbitrary': ('slow', 'arbitrary'),
 }
 
+# The dynamics model check (compare_model_torque.py): recorded when named, not scored by analyze_ur5_benchmark.py.
+MODEL_SCENARIOS = {
+    'excite_free': ('excite', 'none_long'),
+}
+
 
 def scenario(name):
-    motion, wrench = SCENARIOS[name]
+    motion, wrench = {**SCENARIOS, **MODEL_SCENARIOS}[name]
     return MOTIONS[motion], WRENCHES[wrench]

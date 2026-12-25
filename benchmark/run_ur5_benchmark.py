@@ -205,7 +205,7 @@ def run(runner, name, data, params):
         runner.spin(2.0)
 
         t0 = runner.now() + 0.2
-        end = max(wrench.end, 8.0 if motion.amplitude else 0.0) + 1.0
+        end = max(wrench.end, 8.0 if np.any(motion.amplitude) else 0.0) + 1.0
         last_target = -1.0
         last_wrench = -1.0
         while True:

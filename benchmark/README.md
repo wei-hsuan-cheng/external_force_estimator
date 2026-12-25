@@ -49,6 +49,7 @@ The joint motions are sinusoids about the home pose, a different phase per joint
 | slow_steps | slow | steps | steps while moving, steady-state error |
 | fast_sines | fast | sines | sines while moving fast |
 | hold_arbitrary, slow_arbitrary | hold, slow | arbitrary | $R^2$ of every wrench component and joint torque |
+| excite_free | excite | none, 40 s | the dynamics model check only (three sines per joint, 0.09 to 0.91 Hz, up to 0.43 rad and 0.6 to 0.9 rad/s); not scored |
 
 
 ## Protocol
@@ -56,6 +57,7 @@ The joint motions are sinusoids about the home pose, a different phase per joint
 1. [run_ur5_benchmark.py](run_ur5_benchmark.py) launches the UR5 MPC headless, spawns a joint state broadcaster and every estimator of [ur5_estimators.yaml](ur5_estimators.yaml) as controllers, and records every joint sample, the applied wrench and the estimators' wrench topics while it sends the joint targets and the wrench commands.
 2. [tune_ur5_estimators.py](tune_ur5_estimators.py) replays the recordings with candidate tunings of every estimator and writes the best into `data/tuned_estimators.yaml`, whose values go into [ur5_estimators.yaml](ur5_estimators.yaml); the scenarios are then recorded again with the tuned controllers. The estimators claim no commands, so the joint samples do not depend on them, and the second recording checks the tuning on new samples.
 3. [analyze_ur5_benchmark.py](analyze_ur5_benchmark.py) replays the recorded joint samples through every estimator with `external_force_estimator_replay` (the controllers' own code), once as recorded and once with sensor noise, then scores, plots and writes the results.
+4. [compare_model_torque.py](compare_model_torque.py) checks the estimators' dynamics model against the plant: the joint torque MuJoCo measured against the torque the model predicts from the recorded motion and the applied wrench ([Dynamics model check](#dynamics-model-check)).
 
 Details that matter for the numbers:
 
@@ -210,6 +212,23 @@ On a wrench with jumps, kinks, square and sawtooth bursts, a chirp up to 6 to 12
 The multiple models score highest or level on every force component (0.78 to 0.90), the single wrench KF lowest on the torques (0.75 to 0.87), and the DKF lowest on the forces (0.73 to 0.87).
 Moving the arm slowly (slow_arbitrary) changes no $R^2$ by more than 0.05; per joint torque it is then 0.67 to 0.92.
 
+### Dynamics model check
+
+[compare_model_torque.py](compare_model_torque.py) predicts the motor torque of the recorded motion, $\mathrm{RNEA}(q, \dot q, \ddot q) + I_a \ddot q + \tau_f(\dot q) - J^T W$, with $\ddot q$ the backward difference of the recorded velocities (which lines it up with the torque sample) and $W$ the applied wrench, on the rigid-body dynamics of the estimators' URDF and two joint models:
+
+- estimator model: the armature and friction of [ur5_estimators.yaml](ur5_estimators.yaml), $\tau_f = f_c \tanh(v/\epsilon) + f_v v$.
+- MJCF model: the `armature`, `damping` and `frictionloss` of the plant's joints (0.022 kg m², 0.18 N m s/rad, 0.055 N m), the law MuJoCo applies while a joint slides: $\tau_f = \mathrm{frictionloss}\,\mathrm{sign}(v) + \mathrm{damping}\, v$.
+
+Measured minus predicted is what an estimator with that model reads as external torque. The identified friction is the plant's ($f_c$ 0.055 N m, $f_v$ 0.18 to 0.20 N m s/rad), and the armature differs on two joints (0.040 and 0.003 against 0.022 kg m²).
+
+![excite_free model torque](results/model_torque_excite_free.png)
+
+- Both models follow the plant: RMS of measured minus predicted while moving 0.00 to 0.01 N m for the estimator model and 0.00 to 0.02 N m for the MJCF model in excite_free, 0.01 to 0.02 and 0.01 to 0.06 N m in fast_free, and 0.01 to 0.03 N m for both under the 25 N ramp ([results/model_torque.md](results/model_torque.md)).
+- The smooth Coulomb law of the estimators fits MuJoCo's dry friction a little better than the sharp one of the MJCF model.
+- What is left are spikes of up to two times `frictionloss` (0.1 N m) at the velocity reversals, where MuJoCo's dry friction holds the joint, and the armature errors, which the accelerations of this benchmark barely show.
+
+So the errors of the estimators in this benchmark come from their dynamics (lag, the filters' models and the noise), not from a model mismatch; a plant with large stiction or friction the model lacks adds errors of that size.
+
 ### Compute
 
 One update, including the dynamics (CRBA, Coriolis matrix, gravity, Jacobian), in the replay on an ARM64 machine: median and 99th percentile 6.0 and 7.5 µs for the observer, 9.2 and 11 µs for the DKF, 6.9 and 8.1 µs for the wrench KF, 11 and 13 µs for the IMM, which runs two wrench filters, and 25 and 29 µs for the IMM + ramp, which runs three, the ramp filter with 18 states instead of 12.
@@ -226,6 +245,8 @@ python3 run_ur5_benchmark.py                          # every scenario, about 1 
 python3 run_ur5_benchmark.py --scenarios hold_steps   # or some of them
 python3 tune_ur5_estimators.py                        # optional: tunes every estimator on every recorded scenario, hours
 python3 analyze_ur5_benchmark.py                      # replays, metrics and figures into results/
+python3 run_ur5_benchmark.py --scenarios excite_free  # the dynamics model check: recorded only when named
+python3 compare_model_torque.py                       # results/model_torque.md, results/model_torque_<scenario>.png
 ```
 
 `BENCHMARK_LIB_FOLDER` sets where the MPC builds its CppAD libraries (default `/tmp/ur5_force_estimator_benchmark`).
@@ -246,7 +267,7 @@ It writes `out/run_<controller>.csv` per estimator: `t`, the update time `update
 
 ## Limits
 
-- Simulation only: the plant is close to the estimators' model, and the sensor noise is assumed white and independent. Hardware tests with a reference force sensor are still to do.
+- Simulation only: the plant is close to the estimators' model ([Dynamics model check](#dynamics-model-check)), and the sensor noise is assumed white and independent. Hardware tests with a reference force sensor are still to do.
 - One noise seed per scenario for the analysis and one for the tuning; the tuning holds for its objective and its assumed noise only, and the sweep covers hold_steps only.
 - The objective sees no model error: the IMM + ramp, tuned without it, takes the model errors of fast motion for a wrench ([Model errors](#model-errors)).
 - The objective weighs the off-axis peak as much as the RMSE; a lower weight gives faster estimators with larger transients (the RMSE-only tuning: rises of 15 to 85 ms, off-axis peaks up to 10 N).
